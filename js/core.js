@@ -1,7 +1,7 @@
 // 相撲部屋の仕組み。画面を知らない。step() で1こま進め、起きた事を返す。
 // 話やカードは g.queue に積む。queue が空でない間・場所の間は時間が止まる。
 import { makeRng } from './rng.js';
-import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN, PACE, STARUP, WAS, LETTER, SPACE, AREA, areaOf, URIV, KID, num, NEXTGEN } from './data.js';
+import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN, PACE, STARUP, WAS, STEPS, LETTER, SPACE, AREA, areaOf, URIV, KID, num, NEXTGEN } from './data.js';
 
 export const stageNow = g => stageOf(g.top ?? 0);
 // いまの会場。商店街の大会だけは いつもの空き地
@@ -44,9 +44,11 @@ export function newGame(seed) {
   return fixup(g); // 項目の入れ忘れを防ぐ。開き直した時と同じ中身にする
 }
 // 前の版の記録に、足りない項目をおぎなう
-export function fixup(g) { g.house ??= 1; if (g.met && !g.done.young) for (const r of g.riki) { const y = g.met[r.key], n = y == null ? 0 : Math.floor(r.born.month / 12) + 1 - y - 1; if (n > 0) r.age -= n; } g.done.young = 1; /* 7.2版までは、待つあいだに 年を取りすぎていた */ makeup(g); g.sd ??= (g.rs ^ 0x5bd1e995) >>> 0; g.found ??= {}; g.top ??= Math.max(0, ...g.riki.map(r => divOf(r.best ?? r.pos))); if (!g.lv) { g.lv = {}; for (const f of g.fac) g.lv[f.type] = Math.max(g.lv[f.type] ?? 1, f.lv ?? 1); for (const f of g.fac) f.lv = g.lv[f.type]; } /* 別々に上げていた記録は、高いほうにそろえる */ g.old ??= []; g.teach ??= { p: 0, w: 0, a: 0, k: 0 }; g.queue = g.queue.filter(q => q.t !== 'shadow'); for (const q of g.queue) if (q.t === 'scout') q.keys = q.keys.filter(k => !known(g, k)); g.queue = g.queue.filter(q => q.t !== 'scout' || q.keys.length); g.wait ??= g.open.scout ? [...(g.last ?? ['n1', 'n2', 'vet']), ...Object.keys(DESHI).filter(k => DESHI[k].by && g.done['gift' + k])].filter((k, i, a) => a.indexOf(k) === i && !known(g, k)) : []; for (const o of g.old) o.lv ??= 1; g.big ??= {}; g.done.teamWin ??= g.done.team ? 1 : 0; for (const r of g.riki) { r.sk ??= null; r.mon ??= {}; } return g; }
+export function fixup(g) { g.house ??= 1; if (g.met && !g.done.young) for (const r of g.riki) { const y = g.met[r.key], n = y == null ? 0 : Math.floor(r.born.month / 12) + 1 - y - 1; if (n > 0) r.age -= n; } g.done.young = 1; /* 7.2版までは、待つあいだに 年を取りすぎていた */ makeup(g); wasted(g); g.sd ??= (g.rs ^ 0x5bd1e995) >>> 0; g.found ??= {}; g.top ??= Math.max(0, ...g.riki.map(r => divOf(r.best ?? r.pos))); if (!g.lv) { g.lv = {}; for (const f of g.fac) g.lv[f.type] = Math.max(g.lv[f.type] ?? 1, f.lv ?? 1); for (const f of g.fac) f.lv = g.lv[f.type]; } /* 別々に上げていた記録は、高いほうにそろえる */ g.old ??= []; g.teach ??= { p: 0, w: 0, a: 0, k: 0 }; g.queue = g.queue.filter(q => q.t !== 'shadow'); for (const q of g.queue) if (q.t === 'scout') q.keys = q.keys.filter(k => !known(g, k)); g.queue = g.queue.filter(q => q.t !== 'scout' || q.keys.length); g.wait ??= g.open.scout ? [...(g.last ?? ['n1', 'n2', 'vet']), ...Object.keys(DESHI).filter(k => DESHI[k].by && g.done['gift' + k])].filter((k, i, a) => a.indexOf(k) === i && !known(g, k)) : []; for (const o of g.old) o.lv ??= 1; g.big ??= {}; g.done.teamWin ??= g.done.team ? 1 : 0; for (const r of g.riki) { r.sk ??= null; r.mon ??= {}; } return g; }
 // 8版までは 上の段の★が 少なすぎた。前の記録には 1回だけ 足りなかった分と、高く買った研究の 差額を とどける
 function makeup(g) { if (g.done.star81) return; g.done.star81 = 1; const top = g.top ?? Math.max(0, ...g.riki.map(r => divOf(r.best ?? r.pos))), n = (top >= 10 ? 1500 : top >= 9 ? 1000 : top >= 6 ? 500 : top >= 4 ? 150 : 0) + g.open.study.reduce((s, k) => s + (WAS[k] ? WAS[k] - STUDY[k].star : 0), 0); if (!n) return; g.star += n; talk(g, 'okami', 'これまでの 場所の ごほうびが、まとめて とどきましたよ！', `★ +${n.toLocaleString()}。研究に 使ってくださいね。`, 'これからは、上の段で 勝つほど ★が たくさん もらえるそうです。'); }
+// 8.1版までは、上の研究のあとに 下の研究も 取れてしまった。その★を 1回だけ もどす
+function wasted(g) { if (g.done.step82) return; g.done.step82 = 1; const l = g.open.study, n = STEPS.flatMap(s => s.filter((k, i) => l.includes(k) && s.slice(i + 1).some(x => l.includes(x) && l.indexOf(x) < l.indexOf(k)))).reduce((a, k) => a + STUDY[k].star, 0); if (!n) return; g.star += n; talk(g, 'okami', '取らなくて よかった 研究の ★が、もどってきましたよ。', `★ +${n.toLocaleString()}です。`); }
 // 卒業した弟子たちの手助け
 export const helpOf = (g, k) => (g.old ?? []).reduce((n, o) => n + (o.job === k ? o.v * (1 + ((o.lv ?? 1) - 1) * .5) : 0), 0);
 export const kiMax = g => 24 + ((g.house ?? 1) - 1) * 10 + (g.big?.onsen ? 10 : 0), menMax = g => 3 + (g.house ?? 1);
@@ -390,14 +392,16 @@ function drill1(g, r, key, R, auto = 0) { const d = DRILL[key]; {
     return { great, out, sk, lvUp: drillLv(g, key) > lv ? drillLv(g, key) : 0 };
   }
 }
-export const studies = g => Object.keys(STUDY).filter(k => !g.open.study.includes(k) && (STUDY[k].div ?? 0) <= (g.top ?? 0));
+// 上限を のばす研究は、1つずつ順番に出る。上の研究を もう持っていれば、下の研究は 出さない
+const stepOk = (g, k) => { const l = STEPS.find(l => l.includes(k)); if (!l) return true; const i = l.indexOf(k), has = x => g.open.study.includes(x); return !l.slice(i + 1).some(has) && (!i || has(l[i - 1])); };
+export const studies = g => Object.keys(STUDY).filter(k => !g.open.study.includes(k) && (STUDY[k].div ?? 0) <= (g.top ?? 0) && stepOk(g, k));
 export const later = g => Object.keys(STUDY).filter(k => (STUDY[k].div ?? 0) > (g.top ?? 0)); // 番付が上がると開く研究
 // 得意技。2回使うごとにレベルが上がる
 export const SKMAX = 20, SKUSE = 2, skillOf = r => r.sk ? { ...SKILL[r.key], lv: r.sk.lv } : null, lvPow = (r, lv, up) => (.4 + .07 * Math.min(8, lv) + .015 * Math.max(0, lv - 8)) * ageOf(r.age).s * up, skillPow = (r, up = 1) => r.sk ? lvPow(r, r.sk.lv, up) : 0;
 // 使える得意技。2つ目は 引退した横綱から ゆずられたもの
 export const movesOf = r => [r.sk && { ...SKILL[r.key], s: r.sk }, r.sk2 && { ...SKILL[r.sk2.key], s: r.sk2 }].filter(Boolean), moveAt = (r, st) => movesOf(r).filter(v => v.st === st).sort((a, b) => b.s.lv - a.s.lv)[0];
 function useSkill(r, st) { const s = (st ? moveAt(r, st) : movesOf(r).sort((a, b) => a.s.lv - b.s.lv)[0]).s; s.n++; if (s.n >= SKUSE && s.lv < SKMAX) { s.n = 0; s.lv++; return s.lv; } return 0; }
-export function study(g, k) { const s = STUDY[k]; if (!g.done.lab || g.open.study.includes(k) || (STUDY[k].div ?? 0) > (g.top ?? 0) || g.star < s.star) return false; g.star -= s.star; g.open.study.push(k); const [t, v] = s.give; if (t === 'fac') g.open.fac.push(v); else if (t === 'drill') { g.open.drill.push(v); g.dn[v] = Math.max(g.dn[v] ?? 0, ...Object.values(g.dn).map(n => Math.floor(Math.min(40, n) / 2))); /* 今までの稽古が生きる */ } else g.mod[v] = 1; return true; }
+export function study(g, k) { const s = STUDY[k]; if (!g.done.lab || g.open.study.includes(k) || (STUDY[k].div ?? 0) > (g.top ?? 0) || !stepOk(g, k) || g.star < s.star) return false; g.star -= s.star; g.open.study.push(k); const [t, v] = s.give; if (t === 'fac') g.open.fac.push(v); else if (t === 'drill') { g.open.drill.push(v); g.dn[v] = Math.max(g.dn[v] ?? 0, ...Object.values(g.dn).map(n => Math.floor(Math.min(40, n) / 2))); /* 今までの稽古が生きる */ } else g.mod[v] = 1; return true; }
 
 // ── 取組
 export function power(o, st) { const s = STANCE[st]; let v = 0; for (const [k, m] of Object.entries(s.use)) v += o.ab[k] * m; const rest = AK.reduce((n, k) => n + o.ab[k], 0) * .13; return v + rest + (o.kg - 75) * s.kg; }
