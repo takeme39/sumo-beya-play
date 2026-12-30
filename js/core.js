@@ -1,14 +1,16 @@
 // 相撲部屋の仕組み。画面を知らない。step() で1こま進め、起きた事を返す。
 // 話やカードは g.queue に積む。queue が空でない間・場所の間は時間が止まる。
 import { makeRng } from './rng.js';
-import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN, PACE, LETTER } from './data.js';
+import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN, PACE, LETTER, SPACE, AREA, areaOf, URIV, KID, num, NEXTGEN } from './data.js';
 
 export const stageNow = g => stageOf(g.top ?? 0);
 // いまの会場。商店街の大会だけは いつもの空き地
-export const venueOf = g => g.basho?.kind === 'town' && g.basho.yr < 2 ? 'shoten' : stageNow(g) === 3 ? cityOf(g) : VENUE[stageNow(g)];
+export const venueOf = g => g.basho?.kind === 'town' && g.basho.yr < 2 ? 'shoten' : stageNow(g) >= 3 ? cityOf(g) : VENUE[stageNow(g)];
 // 世界場所の町は、2か月ごとに めぐる。6月の世界大会は 相手の町、決勝は 摩天楼
-export const cityOf = g => g.basho?.ti != null ? ['sand', 'ice', 'city', 'city'][g.basho.ti] : TOUR[((g.basho?.m ?? monthOf(g) + monthOf(g) % 2) / 2 | 0) % TOUR.length];
-const VENUE = ['jinja', 'gym', 'koku', 'city']; export const venueAt = s => VENUE[s];
+export const cityOf = g => g.basho?.ti != null ? ['sand', 'ice', 'city', 'city', 'moon', 'mars', 'hole', 'hole'][g.basho.ti] : areaNow(g) >= 0 ? AREA[areaNow(g)].k : TOUR[((g.basho?.m ?? monthOf(g) + monthOf(g) % 2) / 2 | 0) % TOUR.length];
+// いちばん上の弟子が いる 宇宙の場所。まだ 行っていなければ -1
+export const areaNow = g => Math.max(-1, ...(g.basho?.kind === 'basho' ? g.basho.rows : g.riki).map(r => areaOf(r.pos)));
+const VENUE = ['jinja', 'gym', 'koku', 'city', 'moon']; export const venueAt = s => VENUE[s];
 export const LAND = [[12, 12], [12, 17], [17, 17]];
 export const monthOf = g => Math.floor(g.t / TPM), tickOf = g => g.t % TPM, calMonth = g => monthOf(g) % 12 + 1, yearOf = g => Math.floor(monthOf(g) / 12) + 1;
 export const isBasho = m => m % 2 === 0 && m > 0; // 1月始まりの 3,5,7,9,11,1月…
@@ -18,12 +20,12 @@ export const total = r => AK.reduce((n, k) => n + r.ab[k], 0);
 
 // この部屋に来る その人。同じ記録なら いつ見ても同じ、別の記録なら 能力も 持ち味も ちがう。role: start=最初の弟子、third=1年目の3人目
 export function person(g, key, role) {
-  const d = DESHI[key]; let s = (g.sd ?? 0) >>> 0; for (const c of key) s = Math.imul(s ^ c.charCodeAt(0), 16777619) >>> 0; const R = makeRng(s); R.next();
+  const d = DESHI[key], nth = role ? 0 : g.again?.[key] ?? 0; let s = ((g.sd ?? 0) + nth * 7919) >>> 0; for (const c of key) s = Math.imul(s ^ c.charCodeAt(0), 16777619) >>> 0; const R = makeRng(s); R.next();
   const tr = R.weighted(Object.keys(TRAIT).map(k => [k, TRAIT[k].w])), T = TRAIT[tr], sum = o => AK.reduce((n, k) => n + o[k], 0), low = STARTER.indexOf(key) < 4 && STARTER.includes(key) || key === 'third';
   const want = role === 'start' ? 37 : role === 'third' ? 96 : low ? 178 : sum(d.ab), up = want / sum(d.ab) * (T.ab ?? 1), gs = role ? (role === 'third' ? 4.3 : 3.95) / sum(d.gift) : low ? 4.2 / sum(d.gift) : .96, top = AK.reduce((a, b) => d.gift[b] > d.gift[a] ? b : a);
   const ab = {}, gift = {}; for (const k of AK) { ab[k] = Math.max(3, Math.round(d.ab[k] * up * (.88 + R.next() * .24))); gift[k] = Math.round(d.gift[k] * gs * (T.gift ?? 1) * (k === top ? T.best ?? 1 : 1) * (.9 + R.next() * .2) * 100) / 100; }
   const kg = Math.round((role === 'start' ? 74 + (d.kg - 74) * .3 : role === 'third' ? 118 : low && key !== 'third' ? d.kg + 22 : d.kg) * (.95 + R.next() * .1));
-  return { ...d, ab, gift, kg, tr, eat: Math.min(1.55, Math.round((role === 'start' ? 1 + (d.eat - 1) * .6 : d.eat) * (T.eat ?? 1) * 100) / 100), age: d.by || key === 'vet' ? d.age : Math.max(18, d.age + R.int(-1, 1)) };
+  return { ...d, ab, gift, kg, tr, eat: Math.min(1.55, Math.round((role === 'start' ? 1 + (d.eat - 1) * .6 : d.eat) * (T.eat ?? 1) * 100) / 100), age: d.by || (key === 'vet' && !nth) ? d.age : Math.max(18, (nth ? 19 : d.age) + R.int(-1, 1)), ...(nth ? kin(g, key, nth) : {}) };
 }
 const trOf = r => TRAIT[r.tr] ?? {};
 export function newRiki(g, key, role) {
@@ -42,7 +44,7 @@ export function newGame(seed) {
   return fixup(g); // 項目の入れ忘れを防ぐ。開き直した時と同じ中身にする
 }
 // 前の版の記録に、足りない項目をおぎなう
-export function fixup(g) { g.house ??= 1; g.sd ??= (g.rs ^ 0x5bd1e995) >>> 0; g.found ??= {}; g.top ??= Math.max(0, ...g.riki.map(r => divOf(r.best ?? r.pos))); if (!g.lv) { g.lv = {}; for (const f of g.fac) g.lv[f.type] = Math.max(g.lv[f.type] ?? 1, f.lv ?? 1); for (const f of g.fac) f.lv = g.lv[f.type]; } /* 別々に上げていた記録は、高いほうにそろえる */ g.old ??= []; g.teach ??= { p: 0, w: 0, a: 0, k: 0 }; g.queue = g.queue.filter(q => q.t !== 'shadow'); for (const q of g.queue) if (q.t === 'scout') q.keys = q.keys.filter(k => !known(g, k)); g.queue = g.queue.filter(q => q.t !== 'scout' || q.keys.length); g.wait ??= g.open.scout ? [...(g.last ?? ['n1', 'n2', 'vet']), ...Object.keys(DESHI).filter(k => DESHI[k].by && g.done['gift' + k])].filter((k, i, a) => a.indexOf(k) === i && !known(g, k)) : []; for (const o of g.old) o.lv ??= 1; g.big ??= {}; g.done.teamWin ??= g.done.team ? 1 : 0; for (const r of g.riki) { r.sk ??= null; r.mon ??= {}; } return g; }
+export function fixup(g) { g.house ??= 1; if (g.met && !g.done.young) for (const r of g.riki) { const y = g.met[r.key], n = y == null ? 0 : Math.floor(r.born.month / 12) + 1 - y - 1; if (n > 0) r.age -= n; } g.done.young = 1; /* 7.2版までは、待つあいだに 年を取りすぎていた */ g.sd ??= (g.rs ^ 0x5bd1e995) >>> 0; g.found ??= {}; g.top ??= Math.max(0, ...g.riki.map(r => divOf(r.best ?? r.pos))); if (!g.lv) { g.lv = {}; for (const f of g.fac) g.lv[f.type] = Math.max(g.lv[f.type] ?? 1, f.lv ?? 1); for (const f of g.fac) f.lv = g.lv[f.type]; } /* 別々に上げていた記録は、高いほうにそろえる */ g.old ??= []; g.teach ??= { p: 0, w: 0, a: 0, k: 0 }; g.queue = g.queue.filter(q => q.t !== 'shadow'); for (const q of g.queue) if (q.t === 'scout') q.keys = q.keys.filter(k => !known(g, k)); g.queue = g.queue.filter(q => q.t !== 'scout' || q.keys.length); g.wait ??= g.open.scout ? [...(g.last ?? ['n1', 'n2', 'vet']), ...Object.keys(DESHI).filter(k => DESHI[k].by && g.done['gift' + k])].filter((k, i, a) => a.indexOf(k) === i && !known(g, k)) : []; for (const o of g.old) o.lv ??= 1; g.big ??= {}; g.done.teamWin ??= g.done.team ? 1 : 0; for (const r of g.riki) { r.sk ??= null; r.mon ??= {}; } return g; }
 // 卒業した弟子たちの手助け
 export const helpOf = (g, k) => (g.old ?? []).reduce((n, o) => n + (o.job === k ? o.v * (1 + ((o.lv ?? 1) - 1) * .5) : 0), 0);
 export const kiMax = g => 24 + ((g.house ?? 1) - 1) * 10 + (g.big?.onsen ? 10 : 0), menMax = g => 3 + (g.house ?? 1);
@@ -84,15 +86,17 @@ export const sellable = f => f.type !== 'house' && f.type !== 'dohyo';
 export function remove(g, id) { const i = g.fac.findIndex(q => q.id === id); if (i < 0 || !sellable(g.fac[i])) return false; const f = g.fac[i]; g.money += Math.round(FAC[f.type].cost / 2); g.fac.splice(i, 1); g.grid = null; for (const r of g.riki) if (r.fac === id) { r.act = 'idle'; r.until = g.t; r.path = []; } return true; }
 export const fameOf = g => g.fame + helpOf(g, 'k') * 8 + (g.mod.noren ? 30 : 0) + g.fac.reduce((n, f) => n + (FAC[f.type].fame ?? 0), 0);
 // ファンの人数。人気が高いほど、ふえ方も 大きくなる
-export const fansOf = g => { const f = fameOf(g); return Math.round(f * 2 + f ** 2.5 * .0012); };
+export const fansOf = g => { const f = fameOf(g); const k = [1, ...TUNE.yell][g.uf ?? 0]; return Math.round((f * 2 + f ** 2.5 * .0012) * k); };
 // 客席で うちの旗を ふる人の割合
 export const cheerOf = g => clamp((Math.log10(Math.max(1, fansOf(g))) - 2) / 4.2, 0, .95);
 
 // 目安より おくれている部屋は、よく伸びる（9年目から。いちばん大きくて 2.2倍）
-export const lag = g => { const m = g.t / TPM; if (m < PACE[0][0]) return 1; const i = PACE.findLastIndex(p => p[0] <= m), [a, u] = PACE[i], [b, v] = PACE[i + 1] ?? [a + 1, u], t = Math.min(1, (m - a) / (b - a)); return clamp((u * (v / u) ** t / (total(best(g)) / 4)) ** 1.3, 1, 2.2); };
+export const lag = g => { const m = g.t / TPM; if (g.done.um != null) return clamp(((12.6 + .5 * Math.min(48, m - g.done.um)) ** 5 / total(best(g))) ** .9, 1, 2.4); /* 宇宙では、行ってからの 月数で くらべる */ if (m < PACE[0][0]) return 1; const i = PACE.findLastIndex(p => p[0] <= m), [a, u] = PACE[i], [b, v] = PACE[i + 1] ?? [a + 1, u], t = Math.min(1, (m - a) / (b - a)); return clamp((u * (v / u) ** t / (total(best(g)) / 4)) ** 1.3, 1, 2.2); };
+// 宇宙では 体が軽い。強いほど、もっと 大きく伸びる（毎月 1割あまり）。p: .8=ひとりでの稽古、.3=特別稽古（元から 強いほど 濃いので）
+export const zero = (g, r, p = .8) => g.done.um == null ? 1 : TUNE.zero * Math.max(1, total(r) / 320000) ** p;
 // 同じ子からの手紙。まとめて なしとげた時は、いちばん新しい1通だけ
-const LETCOND = { kachi: g => g.done.kachi, yusho: g => g.done.yusho, juryo: g => (g.top ?? 0) >= 4, makuyu: g => g.done.makuyu, tuna: g => g.done.tuna, wm: g => g.done.wm != null, world: g => g.done.world };
-function letter(g) { const l = Object.keys(LETTER).filter(k => !g.done['lt' + k] && LETCOND[k]?.(g)); if (!l.length) return; for (const k of l) g.done['lt' + k] = 1; g.queue.push({ t: 'letter', k: l.at(-1), id: [...g.riki].sort((a, b) => b.pos - a.pos)[0].id }); }
+const LETCOND = { kachi: g => g.done.kachi, yusho: g => g.done.yusho, juryo: g => (g.top ?? 0) >= 4, makuyu: g => g.done.makuyu, tuna: g => g.done.tuna, wm: g => g.done.wm != null, wm10: g => g.done.w10, world: g => g.done.world };
+function letter(g) { if (known(g, 'haru')) return; /* もう 弟子になった */ const l = Object.keys(LETTER).filter(k => !g.done['lt' + k] && LETCOND[k]?.(g)); if (!l.length) return; for (const k of l) g.done['lt' + k] = 1; g.queue.push({ t: 'letter', k: l.at(-1), id: [...g.riki].sort((a, b) => b.pos - a.pos)[0].id }); }
 
 function solid(g) { // 歩けないます
   if (g.grid) return g.grid; const [W, D] = land(g), a = Array.from({ length: D + 2 }, () => new Array(W).fill(0));
@@ -141,7 +145,7 @@ export function step(g) {
     for (const r of g.riki) live(g, r, tk, ev, R);
     guests(g, tk, ev, R);
     if (tk === BASHO_T && isBasho(m)) startBasho(g, m, R);
-    if (tk === BASHO_T && m % 12 === 5) (m >= 48 ? startTeam : startTown)(g, R);
+    if (tk === BASHO_T && m % 12 === 5) (m >= 48 ? startTeam : startTown)(g, R); else if (tk === BASHO_T && cupMonth(g, m)) startWorld(g, R);
   });
   return ev;
 }
@@ -165,9 +169,11 @@ function openFac(g, ...ks) { for (const k of ks) if (!g.open.fac.includes(k)) { 
 
 // 飛行機を買った次の月から、横綱は 世界番付の いちばん下に のる
 function goWorld(g, m) { if (!g.big?.plane || m < g.big.plane) return; for (const r of g.riki) if (r.pos === WORLD - 1) { r.pos = WORLD; r.best = Math.max(r.best, WORLD); if (g.done.wm != null) talk(g, 'okami', `${r.name}の 名前が、世界番付に のりましたよ！`); } if (g.done.wm == null && g.riki.some(r => r.pos >= WORLD)) { g.done.wm = m; g.top = 10; } }
+// ロケットを買った次の月から。はじめは いちばん上の1人、あとは 世界1位に なった弟子が 宇宙へ
+function goSpace(g, m) { if (!g.big?.rocket || m < g.big.rocket) return; const first = g.done.um == null, top = [...g.riki].filter(r => r.pos >= WORLD && r.pos < SPACE).sort((a, b) => b.pos - a.pos || total(b) - total(a))[0]; for (const r of g.riki) if (r.pos === SPACE - 1 || (first && r === top)) { r.pos = SPACE; r.best = Math.max(r.best, SPACE); if (!first) talk(g, 'okami', `${r.name}も、宇宙番付に のりましたよ！`); } if (first && g.riki.some(r => r.pos >= SPACE)) { g.done.um = m; g.top = 11; g.uf = 1; } }
 function story(g, m, R) {
-  goWorld(g, m); const fan = m > 0 ? FAN.filter(([n]) => fansOf(g) >= n && !g.done['fan' + n]) : []; if (fan.length) { for (const [n] of fan) g.done['fan' + n] = 1; const [n, s] = fan.at(-1); g.star += s; g.queue.push({ t: 'fans', n, star: s }); } if (m > 3) letter(g);
-    if (stageNow(g) && !g.done['st' + stageNow(g)]) newStage(g); /* 前の版の記録 */ findCombo(g); if (m > 0 && m % 12 === 0 && once(g, 'y' + m)) g.queue.push({ t: 'year', y: m / 12 }); if (m >= 12) year2(g, m, R);
+  goWorld(g, m); goSpace(g, m); if (!g.done.oku && g.riki.some(r => total(r) >= 1e8)) { g.done.oku = 1; g.queue.push({ t: 'oku', id: g.riki.find(r => total(r) >= 1e8).id }); } const fan = m > 0 ? FAN.filter(([n]) => fansOf(g) >= n && !g.done['fan' + n]) : []; if (fan.length) { for (const [n] of fan) g.done['fan' + n] = 1; const [n, s] = fan.at(-1); g.star += s; g.queue.push({ t: 'fans', n, star: s }); } if (m > 3) letter(g);
+    if (stageNow(g) && !g.done['st' + stageNow(g)]) newStage(g); /* 前の版の記録 */ findCombo(g); if (m > 0 && m % 12 === 0 && once(g, 'y' + m)) g.queue.push(m === 240 ? { t: 'ending' } : { t: 'year', y: m / 12 }); if (m > 240 && once(g, 'y240')) g.queue.push({ t: 'ending' }); if (m >= 12) year2(g, m, R);
   if (m === 0 && once(g, 's0')) talk(g, 'okami', '弟子たちは、放っておいても 自分で稽古します。', '「特別稽古」を使うと、その場で ぐんとのびますよ。', '毎月、「今月の稽古」だけは 効きめが1.5倍です。');
   if (m === 1 && once(g, 's1')) { const has = g.fac.some(f => f.type === 'shiko'); talk(g, 'maker', has ? '大工の源です。四股の広場、いい出来だろう。' : '大工の源です。空き地がもったいないねえ。', has ? '来月は 初めての場所だってな。がんばれよ！' : '「建てる」から、四股の広場を 作ってみなよ。足腰がのびるぜ。'); }
   if (m >= 1 && once(g, 'comb')) talk(g, 'maker', 'いいこと 教えよう。となりに置くと 息が合う 施設があるんだ。', '建てる時や 動かす時に、光った所が ねらい目だぜ。');
@@ -220,10 +226,10 @@ function later3(g, m) {
   on(38, '4a', 'okami', '長くいる子も、来たばかりの子も いますね。', 'だれを のばして、だれを 送り出すか…。親方の 考えどころですね。');
   if (m % 12 === 5 && y < 4 && once(g, 'guest' + m)) talk(g, 'kaicho', stageNow(g) ? `${STAGE[stageNow(g)].n}の 招待大会から 手紙が 来たぞ！` : '今年も 商店街の大会をやるよ。', stageNow(g) ? '商店街の みんなで、応援に 行くからな。' : '3回 勝てば 優勝だ。');
   on(42, '4b', 'fan', '毎場所 見に来ています！', '番付表で、この部屋の名前を さがすのが 楽しみなんです。');
-  if (m % 12 === 5 && stageNow(g) === 3 && once(g, 'team' + m)) { const t = WTEAM[wtOf(g)]; talk(g, 'kaicho', ...[['6月は「部屋べつ 世界大会」だ。5人ずつ出て、3勝した方の勝ち！', `1回戦の 相手は、${t.from}の「${t.heya}」だぞ。`], ['世界大会、つぎは 準決勝だ。', `${t.from}の「${t.heya}」。大将は あの 白夜王だ！`], ['いよいよ 世界一を きめる 決勝だ！', '相手は…なんと となり町の 黒雲部屋だ！'], ['世界一の部屋に、世界選抜が いどんで来たぞ。', '町の みんなで 応援に 行くからな！']][wtOf(g)]); if (wtOf(g) === 2) talk(g, 'rival', 'わっはっは。まさか 世界の決勝で 会うとはな。', '大将は わしが つとめる。…この綱を しめるのは、30年ぶりだ。'); }
-  if (m % 12 === 5 && y >= 4 && once(g, 'team' + m)) talk(g, 'kaicho', ...(y === 4 ? ['今年から、6月は「部屋対抗戦」に 出ることに なったよ。', '相手は 黒雲部屋。5人ずつ出て、3勝した方の勝ちだ。'] : ['今年も 部屋対抗戦だ。', '出る順番が ものを言うぞ。']));
+  if (cupMonth(g, m) && once(g, 'team' + m)) { const t = WTEAM[wtOf(g)]; talk(g, 'kaicho', ...[['6月は「部屋べつ 世界大会」だ。5人ずつ出て、3勝した方の勝ち！', `1回戦の 相手は、${t.from}の「${t.heya}」だぞ。`], ['世界大会、つぎは 準決勝だ。', `${t.from}の「${t.heya}」。大将は あの 白夜王だ！`], ['いよいよ 世界一を きめる 決勝だ！', '相手は…なんと となり町の 黒雲部屋だ！'], ['世界一の部屋に、世界選抜が いどんで来たぞ。', '町の みんなで 応援に 行くからな！'], ['世界一の部屋に、宇宙から 招待状だ！', '「部屋べつ 宇宙大会」。1回戦は、月の「もちつき部屋」だぞ。'], ['宇宙大会、つぎは 準決勝だ。', '火星の「たこ足部屋」。大将の足は 8本。組まれたら ほどけんぞ！'], ['とうとう 宇宙一を きめる 決勝だ！', '相手は「銀河部屋」。大将は、あの 大黒星だ！'], ['宇宙一の部屋に、全宇宙の 選抜が いどんで来たぞ。', '勝っても 負けても、お祭りだ！']][wtOf(g)]); if (wtOf(g) === 2) talk(g, 'rival', 'わっはっは。まさか 世界の決勝で 会うとはな。', '大将は わしが つとめる。…この綱を しめるのは、30年ぶりだ。'); }
+  if (m % 12 === 5 && y >= 4 && stageNow(g) < 3 && once(g, 'team' + m)) talk(g, 'kaicho', ...(y === 4 ? ['今年から、6月は「部屋対抗戦」に 出ることに なったよ。', '相手は 黒雲部屋。5人ずつ出て、3勝した方の勝ちだ。'] : ['今年も 部屋対抗戦だ。', '出る順番が ものを言うぞ。']));
   // クリアのごほうび。年数ではなく、何かをなしとげた次の月に 特別な若者が来る
-  for (const k in DESHI) { const by = DESHI[k].by; if (!by || !cleared(g, by) || g.done['gift' + k] || g.riki.some(r => r.key === k) || g.old.some(o => o.key === k) || (g.riki.length >= menMax(g) && !g.riki.some(r => canLeave(g, r)))) continue; g.done['gift' + k] = 1; talk(g, 'okami', ...(GIFTSAY[by + (m % 12 >= 3 && m % 12 <= 9 ? 'N' : '')] ?? GIFTSAY[by])); g.queue.push({ t: 'scout', keys: [k], free: 1, gift: 1 }); break; }
+  for (const k in DESHI) { const by = DESHI[k].by; if (!by || !cleared(g, by) || g.done['gift' + k] || g.riki.some(r => r.key === k) || g.old.some(o => o.key === k) || (g.riki.length >= menMax(g) && !g.riki.some(r => canLeave(g, r)))) continue; g.done['gift' + k] = 1; talk(g, 'okami', ...(GIFTSAY[by + (m % 12 >= 3 && m % 12 <= 9 ? 'N' : '')] ?? GIFTSAY[by])); if (k === 'haru') talk(g, 'haru', '6歳のときから 手紙を 書いていた、ハルです。', 'ずっと、この部屋の 土俵に 上がりたかった。…弟子に してください！'); if (k === 'dk') talk(g, 'rival', '…笑うなよ。', '宇宙一の 稽古を、わしも してみたくなった。', '…弟子に、してくれんか。'); g.queue.push({ t: 'scout', keys: [k], free: 1, gift: 1 }); break; }
   on(54, '5a', 'oyakata', ...((g.top ?? 0) < 4 ? ['幕下の上には、十両がある。', 'そこから先は、一人前の関取だ。'] : ['うちの部屋から 関取が出るとはなあ。', '…目に ごみが入っただけだ。']));
 }
 // クリアしたかどうか
@@ -232,6 +238,10 @@ const GIFTSAY = {
   yusho: ['親方、門の前に すごい若者が…！', '「優勝を 見ました。ここで 強くなりたいんです！」と。'], team: ['親方、門の前に すごい若者が…！', '「黒雲部屋に 勝った部屋は、ここですか？」と。'],
   juryo: ['親方、港から 大きな人が 歩いてきます！', '「関取の いる部屋で、相撲を おぼえたい」と。'], maku: ['親方、さっきから 天井に だれか います…。', '「前頭の相撲、見せてもらった。弟子にしてくれ」と。'],
   makuyu: ['親方！ 門の前に、く、熊が すわっています！', '…まわしを しめて、おじぎをしていますよ？'], tuna: ['親方、川から だれか 上がってきました。', '「横綱の いる部屋なら、皿を あずけられる」と。'],
+  um: ['親方、門の前に、見おぼえのある 若者が…。', '手に、ぼろぼろの 観戦チケットを にぎっています。'],
+  u75: ['親方、火星から とどいた 岩が、動いています！', '…岩では ありません。まわしを しめた ロボットです！'],
+  u25: ['親方、ちゃんこの なべが 1つ 足りません。', '…だれか いますよ？ 目が 3つ あります！'],
+  uni: ['親方、門の前に…黒雲親方が 立っています。', 'まわしを しめて、荷物を 1つだけ 持って。'],
   world: ['親方、飛行機の 荷物室に だれか います！', '…チンパンジーです。まわしを しめて、四股を ふんでいます！'],
   jinja: ['親方、神社に お参りに来た人が、', '「いい部屋ですね。ぼくも 入っていいですか？」と。'],
   team3: ['親方、門の前の 雪だるまが…動いています。', '「対抗戦、毎年 ここから 見ていました」と。'],
@@ -248,13 +258,19 @@ const LATE = [
   ['ozeki', g => (g.top ?? 0) >= 8, g => talk(g, 'oyakata', '大関か…。ここから先は、1度の優勝では 足りん。', '大関で 2場所つづけて 優勝する。そうすれば 横綱だ！')],
   ['tuna', g => !!g.done.tuna, g => talk(g, 'rival', '…とうとう 横綱を 出したか。', 'わしも 昔は 綱を しめていた。', 'いつか その横綱と、まわしを しめて 向き合いたいものだ。')],
   ['plane', g => !!g.done.tuna && !!g.done.Ltuna, g => { talk(g, 'okami', '親方、海の向こうから お手紙です！', '「横綱の いる部屋を、世界場所に おまねきします」ですって！'); talk(g, 'maker', `行くなら「飛行機」が いるねえ。${BIG.plane.yen.toLocaleString()}円だ。「建てる」に のせておくぜ。`); }],
+  ['bokin', (g, m) => !!g.done.Lrocket && !g.big?.rocket && m >= (g.done.rkm ??= m) + 12, g => { talk(g, 'kaicho', '親方、ロケットの話を 町で したらな…', '商店街も、卒業生も、見物の人も、みんなで お金を 出してくれた！', `あと ${bigCost(g, 'rocket').yen.toLocaleString()}円で いい。★も いらん。さあ、宇宙へ 行ってこい！`); }],
+  ['rocket', (g, m) => g.done.wm != null && (!!g.done.w1 || !!g.done.world || (!!g.done.w10 && m >= g.done.wm + 24) || m >= g.done.wm + 30), g => { talk(g, 'okami', '親方！ 空から 手紙が 落ちてきました。', '「月にも 土俵が あります。いちど 来ませんか」…差出人は「うさぎ」です。'); talk(g, 'maker', `ロケットだな！ 作ったことは ないが、${BIG.rocket.yen.toLocaleString()}円で やってみるぜ。`, '「建てる」に のせておくよ。'); }],
+  ['kuro', (g, m) => g.done.um != null && m > g.done.um, g => talk(g, 'kuro', '…わたしは 大黒星。銀河の まん中に いる。', '光も、力士も、わたしの前では みんな 消える。', '小さな 青い星の 部屋よ。ここまで 来られるかな？')],
+  ['zou', g => !!g.done.u50, g => talk(g, 'kaicho', '町の みんなで 話したんだがね。', `部屋の いちばん弟子の「黄金の像」を 建てようじゃないか。${BIG.zou.yen.toLocaleString()}円だ。`)],
   ['byaku', (g, m) => g.done.wm != null && m > g.done.wm, g => talk(g, 'byaku', 'わたしは 白夜王。氷の都の 横綱だ。', '世界番付の 1位は、10年 わたしの ものだ。', '100位の者よ。上がって来られるかな？')],
   ['tsugu', (g, m) => g.done.wm != null && m >= g.done.wm + 4, g => talk(g, 'oyakata', '横綱も、いつかは 引退する。', '横綱が 卒業すると 部屋の親方に なり、得意技を 弟子の1人に ゆずれるぞ。', 'ゆずられた弟子は、得意技が 2つに なる。だれに つがせるか、考えておけ。')],
   ['koku', (g, m) => g.done.wm != null && m >= g.done.wm + 8, g => talk(g, 'maker', '親方、世界に 出た部屋なら、自前の 国技館が ほしくないか。', `${BIG.koku.yen.toLocaleString()}円。わしの 一生で いちばんの 大仕事だ！`)],
 ];
 // 大きな建物。1つずつしか建たない
 export const bigOpen = g => Object.keys(BIG).filter(k => !g.big?.[k] && g.done['L' + k]);
-export function buyBig(g, k) { const b = BIG[k]; if (!b || !bigOpen(g).includes(k) || g.money < b.yen || g.star < b.star) return false; g.money -= b.yen; g.star -= b.star; (g.big ??= {})[k] = monthOf(g) + 1; g.fame += 20; return true; }
+// 大きな建物の 値段。ロケットは、1年 買えずにいると 町の募金で 半分になる
+export const bigCost = (g, k) => k === 'rocket' && g.done.Lbokin ? { yen: BIG.rocket.yen / 2, star: 0 } : { yen: BIG[k]?.yen, star: BIG[k]?.star };
+export function buyBig(g, k) { const b = BIG[k] && bigCost(g, k); if (!b || !bigOpen(g).includes(k) || g.money < b.yen || g.star < b.star) return false; g.money -= b.yen; g.star -= b.star; (g.big ??= {})[k] = monthOf(g) + 1; if (k === 'zou') { const t = [...g.riki].sort((a, c) => c.pos - a.pos || total(c) - total(a))[0]; if (t) g.zou = { look: t.look, kg: t.kg, name: t.name }; } g.fame += 20; return true; }
 // 卒業生の店に出資する。助けが大きくなる
 export const investCost = o => (o.lv ?? 1) >= 5 ? 0 : o.job === 'o' ? [0, 300000, 600000, 1200000, 2000000][o.lv ?? 1] : [0, 15000, 30000, 60000, 100000][o.lv ?? 1];
 export function invest(g, i) { const o = g.old[i], c = o && investCost(o); if (!c || g.money < c) return false; g.money -= c; o.lv = (o.lv ?? 1) + 1; return true; }
@@ -265,18 +281,20 @@ export const portYen = g => 15000 * Math.max(1, yearOf(g) - 1); // 港町の ご
 // 合宿と巡業の行き先。番付が上がると 入れかわる
 export const tripOf = (g, k, base) => { const l = (g.top ?? 0) >= 6 ? 1 : (g.top ?? 0) >= 4 ? 0 : -1, t = l < 0 ? null : TRIP[k]?.[l]; return t ? { ...base, n: t[0], note: t[1] } : base; };
 // ── 新弟子と卒業。候補は、まだ来ていない人から3人。番付が上がるほど★の多い人が来る
-const known = (g, k) => g.riki.some(r => r.key === k) || g.old.some(o => o.key === k); // もう来た人
+const known = (g, k) => g.riki.some(r => r.key === k) || g.old.filter(o => o.key === k).length > (g.again?.[k] ?? 0); // もう来た人
+// 卒業した先輩に あこがれて来る 身内。顔は そっくり、名前と 能力は べつ
+function kin(g, key, nth) { const o = g.old.filter(o => o.key === key)[nth - 1]; return { name: g.nm?.[key] ?? NEXTGEN[0], note: `卒業した ${o?.name ?? '先輩'}の ${nth % 2 ? 'おいっ子' : 'いとこ'}。あこがれて やって来た` }; }
 // 見送った若者は 次の4月まで待っている。メニューから いつでも呼べる
 export const waiting = g => (g.wait ?? []).filter(k => !known(g, k) && !g.queue.some(q => q.t === 'scout' && q.keys.includes(k)));
 export function callScout(g) { const keys = waiting(g); if (!keys.length || g.basho || !g.open.scout) return false; g.queue.push({ t: 'scout', keys, call: 1 }); return true; }
-const scoutKeys = (g, R) => { const l = Object.keys(DESHI).filter(k => /^(n\d|m\d|d\d|vet|first|a|b|c|third)$/.test(k) && (DESHI[k].div ?? 0) <= (g.top ?? 0) && (!DESHI[k].by || g.done['gift' + k]) && !g.riki.some(r => r.key === k) && !g.old.some(o => o.key === k)), out = []; while (out.length < 3 && l.length) { const k = R.weighted(l.map(k => [k, DESHI[k].star ** (monthOf(g) >= 60 ? 2.5 : 1.5) * (g.last?.includes(k) ? .15 : 1)])); out.push(k); l.splice(l.indexOf(k), 1); } g.last = out; return out; }; // 去年ことわった人は、つづけて来にくい
-// 候補に出てから年がたてば、その人も年を取る
-export const ageNow = (g, k) => person(g, k).age + Math.max(0, yearOf(g) - (g.met?.[k] ?? yearOf(g)));
+const scoutKeys = (g, R) => { const l = Object.keys(DESHI).filter(k => /^(n\d|m\d|d\w|haru|vet|first|a|b|c|third)$/.test(k) && (DESHI[k].div ?? 0) <= (g.top ?? 0) && (!DESHI[k].by || g.done['gift' + k]) && !known(g, k)), out = []; for (const [few, wait] of [[7, 24], [3, 0]]) if (l.length < few) for (const k in DESHI) { if (DESHI[k].by || l.includes(k) || g.riki.some(r => r.key === k) || !/^(n\d|m\d|vet|first|a|b|c|third)$/.test(k)) continue; const o = g.old.filter(o => o.key === k); if (o.length && monthOf(g) - o.at(-1).m >= wait) l.push(k); } while (out.length < 3 && l.length) { const k = R.weighted(l.map(k => [k, DESHI[k].star ** (monthOf(g) >= 60 ? 2.5 : 1.5) * (g.last?.includes(k) ? .15 : 1)])); out.push(k); l.splice(l.indexOf(k), 1); } g.last = out; for (const k of out) if (g.old.some(o => o.key === k)) { (g.again ??= {})[k] = g.old.filter(o => o.key === k).length; delete g.met?.[k]; const used = new Set([...g.riki, ...g.old].map(o => o.name).concat(Object.entries(g.nm ?? {}).filter(([q]) => q !== k).map(([, n]) => n))), i = Object.keys(DESHI).indexOf(k), free = NEXTGEN.map((_, j) => NEXTGEN[(i + j) % NEXTGEN.length]); (g.nm ??= {})[k] = free.find(n => !used.has(n)) ?? free[0]; } return out; }; // 去年ことわった人は、つづけて来にくい
+// 候補に また来ても、年を取るのは 1つだけ。いつも 若い人が来る
+export const ageNow = (g, k) => k === 'haru' ? KID.age + yearOf(g) : person(g, k).age + clamp(yearOf(g) - (g.met?.[k] ?? yearOf(g)), 0, 1);
 export const feeOf = (q, k) => q.free || (q.call && DESHI[k].by) ? 0 : DESHI[k].star * SHITAKU;
 // 入る時の能力。年がたつほど、また卒業した先輩の教えが たまるほど 高い
 export const joinAb = (g, k) => { const d = person(g, k), ab = Object.fromEntries(AK.map(a => [a, d.ab[a] + Math.max(0, monthOf(g) - 15) * 3 + (g.teach?.[a] ?? 0)])); if (!d.full && monthOf(g) < 60) return ab;
   const t = AK.reduce((n, a) => n + ab[a], 0), want = total(best(g)) * (d.full ?? .25 + .05 * d.star) * (TRAIT[d.tr].ab ? 1 + (TRAIT[d.tr].ab - 1) * .5 : 1), up = Math.max(1, want / t); for (const a of AK) ab[a] = Math.round(ab[a] * up); return ab; }; // 有名な部屋には、はじめから 強い若者が来る
-const enter = (g, key, name) => { const r = newRiki(g, key); r.age = ageNow(g, key); r.ab = joinAb(g, key); r.born.ab = { ...r.ab }; if (name) r.name = cut(name); if (g.open.auto && g.riki.some(o => o.auto)) r.auto = bestDrill(g, r); /* ほかの弟子が おまかせ中なら、新しい弟子も */ const v = total(r) / 4 * 1.3, top = Math.max(...g.riki.map(o => o.pos)); while (r.pos < Math.min(109, top - 6) && foeLv(r.pos + 1) < v) r.pos++; /* どんなに強くても 幕下から */ if (DESHI[key].wild && g.done.wm != null) r.pos = WORLD; /* 世界一のごほうびの弟子だけは、いきなり 世界番付 */ r.best = r.pos; r.x = land(g)[0] / 2; r.y = land(g)[1] + .5; g.riki.push(r); return r; };
+const enter = (g, key, name) => { const r = newRiki(g, key); r.age = ageNow(g, key); r.ab = joinAb(g, key); r.born.ab = { ...r.ab }; if (name) r.name = cut(name); if (g.open.auto && g.riki.some(o => o.auto)) r.auto = bestDrill(g, r); /* ほかの弟子が おまかせ中なら、新しい弟子も */ const v = total(r) / 4 * 1.3, top = Math.max(...g.riki.map(o => o.pos)); while (r.pos < Math.min(109, top - 6) && foeLv(r.pos + 1) < v) r.pos++; /* どんなに強くても 幕下から */ if (DESHI[key].wild && g.done.wm != null) r.pos = DESHI[key].wild > 1 && g.done.um != null ? SPACE : WORLD; /* 世界一のごほうびの弟子だけは、いきなり 世界番付 */ r.best = r.pos; r.x = land(g)[0] / 2; r.y = land(g)[1] + .5; g.riki.push(r); return r; };
 // 卒業。来て半年たった弟子を送り出す。町で仕事を始め、残る弟子と これから来る弟子に 教えを残す
 export const canLeave = (g, r) => !!g.open.scout && !g.basho && g.riki.length > 1 && monthOf(g) - r.born.month >= 6;
 export const jobOf = r => { if (r.best >= WORLD - 1) return { job: 'o', v: 3 }; /* 横綱は 部屋の親方に なって残る */ const job = AK.reduce((a, b) => r.gift[b] > r.gift[a] ? b : a); /* 生まれつき いちばん得意なもの */ return { job, v: Math.min(9, 1 + Math.floor(total(r) / 250)) + Math.ceil(Math.max(0, divOf(r.best) - 3) / 2) }; }; // 十両から上へ行った人は、町でも 大きな仕事をする
@@ -292,15 +310,16 @@ export function buyLand(g) { const c = landPrice(g); if (!c || g.money < c) retu
 
 // 体つき。よく食べる人ほど 大きくなれる。細身の人は、ある所から ふえにくい
 export const fullKg = eat => Math.round(Math.min(250, 118 + (eat - .95) * 250));
+const kgRoom = r => Math.max(0, Math.round(fullKg(r.eat) * 1.13) - r.kg); /* 体重は 宇宙でも きりなく ふえない */
 const fat = (kg, eat = 1.3) => { const c = fullKg(eat); return kg > c * 1.12 ? 0 : kg > c ? .04 : kg > c * .92 ? .1 : kg > 115 && kg > c * .78 ? .25 : kg > 130 ? .5 : 1; };
 function gain(r, k, v, ev, f) { // 端数をためて、1以上になったら出す
-  r.frac[k] += v; const n = Math.floor(r.frac[k]); if (n < 1) return 0; r.frac[k] -= n;
-  if (k === 'kg') r.kg += n; else r.ab[k] += n; r.mon[k] = (r.mon[k] ?? 0) + n; if (f) f.got[k] = (f.got[k] ?? 0) + n; ev?.push({ k: 'pop', id: r.id, s: `${k === 'kg' ? '体重' : AB[k]} +${n}`, c: k === 'kg' ? 'r' : 'b' }); return n;
+  r.frac[k] += v; let n = Math.floor(r.frac[k]); if (n < 1) return 0; r.frac[k] -= n;
+  if (k === 'kg' && !(n = Math.min(n, kgRoom(r)))) return 0; if (k === 'kg') r.kg += n; else r.ab[k] += n; r.mon[k] = (r.mon[k] ?? 0) + n; if (f) f.got[k] = (f.got[k] ?? 0) + n; ev?.push({ k: 'pop', id: r.id, s: `${k === 'kg' ? '体重' : AB[k]} +${num(n)}`, c: k === 'kg' ? 'r' : 'b' }); return n;
 }
 function grow(g, r, before) { const a = sizeOf(before), b = sizeOf(r.kg); if (b > a) g.queue.push({ t: 'grow', id: r.id, from: a, to: b, kg: r.kg }); }
 
 // 施設のレベル。★とお金で上げる。種類ごとに1つで、同じ施設は全部いっしょに上がる。あとから建てた分も同じレベル
-export const lvMax = g => g.mod.lv15 ? 15 : g.mod.lv12 ? 12 : 9, power1 = f => 1 + (Math.min(5, f.lv ?? 1) - 1) * .3 + Math.max(0, (f.lv ?? 1) - 5) * .2, canUp = f => !!(FAC[f.type].gain || FAC[f.type].eat || FAC[f.type].shop || FAC[f.type].rest);
+export const lvMax = g => g.mod.lv20 ? 20 : g.mod.lv15 ? 15 : g.mod.lv12 ? 12 : 9, power1 = f => 1 + (Math.min(5, f.lv ?? 1) - 1) * .3 + Math.max(0, (f.lv ?? 1) - 5) * .2, canUp = f => !!(FAC[f.type].gain || FAC[f.type].eat || FAC[f.type].shop || FAC[f.type].rest);
 export const upCost = f => ({ star: (3 + f.lv * 3) * (f.lv > 8 ? 6 : f.lv > 4 ? 2 : 1), yen: Math.round(FAC[f.type].cost * .3 * f.lv * (f.lv > 8 ? 3.5 : f.lv > 4 ? 2 : 1) / 100) * 100 });
 export function upgrade(g, id) { const f = g.fac.find(q => q.id === id), c = f && upCost(f); if (!f || !g.done.lab || !canUp(f) || f.lv >= lvMax(g) || g.star < c.star || g.money < c.yen) return false; g.star -= c.star; g.money -= c.yen; const lv = f.lv + 1; (g.lv ??= {})[f.type] = lv; for (const q of g.fac) if (q.type === f.type) q.lv = lv; return true; }
 
@@ -313,7 +332,7 @@ function live(g, r, tk, ev, R) {
   const f = g.fac.find(q => q.id === r.fac);
   if (f && r.act !== 'idle') { // 使い終わった
     const F = FAC[f.type], slow = r.tired > 75 ? .5 : 1, up = power1(f); f.n++;
-    for (const [k, v] of Object.entries(F.gain ?? {})) gain(r, k, v * up * (1 + .3 * Math.max(0, (g.top ?? 0) - 2)) * boost(g, f, k) * ageOf(r.age).g * chase(g, r) * lag(g) * r.gift[k] * slow * TUNE.auto * (.8 + R.next() * .4), ev, f);
+    for (const [k, v] of Object.entries(F.gain ?? {})) gain(r, k, v * up * (1 + .3 * Math.max(0, (g.top ?? 0) - 2)) * boost(g, f, k) * ageOf(r.age).g * chase(g, r) * lag(g) * zero(g, r) * r.gift[k] * slow * TUNE.auto * (.8 + R.next() * .4), ev, f);
     if (F.eat) { const b = r.kg; gain(r, 'kg', F.eat * up * boost(g, f, 'kg') * r.eat * (g.mod.nabe ? 1.5 : 1) * fat(r.kg, r.eat), ev, f); grow(g, r, b); r.ate = monthOf(g) + (tk > 45 ? .5 : 0); }
     if (F.gain) r.tired = Math.min(100, r.tired + (g.big?.onsen ? 4 : 9) * (trOf(r).tire ?? 1)); if (F.rest) { const q = Math.round(F.rest * up * boost(g, f, 'rest')); r.tired = Math.max(0, r.tired - q); if (!F.eat && !F.gain) ev.push({ k: 'pop', id: r.id, s: '疲れ −' + q, c: 'g' }); }
     r.fac = 0; r.act = 'idle'; r.until = g.t + R.int(1, 3); return;
@@ -335,7 +354,7 @@ function go(g, r, f, act, dur, spot) {
 function guests(g, tk, ev, R) {
   if (!g.fans) return; const [W, D] = land(g), gate = [W / 2, D + 1.4], fest = monthOf(g) === 13, max = Math.min(9 + (g.top ?? 0) * 2, 1 + Math.floor(fameOf(g) / 7)) + (fest ? 9 : 0);
   if (tk > 14 && tk < 62 && g.guests.length < max && R.chance((.05 + Math.min(80, fameOf(g)) * .004) * (fest ? 2.5 : 1))) {
-    const u = { id: ++g.uid, look: R.int(0, 5), x: gate[0] + R.int(-3, 3), y: gate[1], path: [], fast: .8, plan: [], until: 0, act: 'walk' }, shops = g.fac.filter(f => FAC[f.type].shop), see = g.fac.filter(f => FAC[f.type].gain);
+    const u = { id: ++g.uid, look: R.int(0, 5) + (g.done.um != null && g.uid % 3 === 0 ? 6 : 0), x: gate[0] + R.int(-3, 3), y: gate[1], path: [], fast: .8, plan: [], until: 0, act: 'walk' }, shops = g.fac.filter(f => FAC[f.type].shop), see = g.fac.filter(f => FAC[f.type].gain);
     if (see.length) u.plan.push(R.pick(see).id); if (shops.length) u.plan.push(R.pick(shops).id); if (R.chance(.5)) u.plan.reverse(); g.guests.push(u);
   }
   for (const u of [...g.guests]) {
@@ -349,7 +368,7 @@ function guests(g, tk, ev, R) {
 }
 
 // ── 特別稽古
-export const drillMax = g => g.mod.goku3 ? 18 : g.mod.goku2 ? 15 : g.mod.goku1 ? 12 : 9;
+export const drillMax = g => g.mod.goku4 ? 24 : g.mod.goku3 ? 18 : g.mod.goku2 ? 15 : g.mod.goku1 ? 12 : 9;
 export const drillLv = (g, k) => Math.min(drillMax(g), 1 + Math.floor((g.dn[k] ?? 0) / 5)), drillLeft = (g, k) => 5 - (g.dn[k] ?? 0) % 5; // 5回ごとに稽古のレベルが上がる
 export function drill(g, id, key) {
   const r = g.riki.find(x => x.id === id), d = DRILL[key]; if (!r || !g.open.drill.includes(key) || r.ki < d.ki || g.money < d.yen) return null;
@@ -362,9 +381,9 @@ function autoDrill(g, R, purse) { let n = 0; const had = g.money; if (g.open.aut
 // 強くなった弟子ほど、1回の稽古が 濃くなる
 const drillUp = r => 1 + .14 * Math.sqrt(Math.max(0, total(r) - 8000) / 1000);
 function drill1(g, r, key, R, auto = 0) { const d = DRILL[key]; {
-    r.ki -= d.ki; g.money -= d.yen; g.drills = (g.drills ?? 0) + 1; const great = !auto && (g.drills === 1 || R.chance(TUNE.great + (g.big?.jinja ? .1 : 0) + Math.min(.36, r.ab.k / 500))), lv = drillLv(g, key), mul = (auto ? (g.big?.jinja ? 1.3 : 1.2) : great ? 2 : 1) * (g.hot === key ? TUNE.hot : 1) * (1 + (lv - 1) * .15) * ageOf(r.age).g * chase(g, r) * lag(g) * (1 + helpOf(g, 'o') * .03) * (g.big?.koku ? 1.2 : 1), up = drillUp(r), out = {}; g.dn[key] = (g.dn[key] ?? 0) + 1;
+    r.ki -= d.ki; g.money -= d.yen; g.drills = (g.drills ?? 0) + 1; const great = !auto && (g.drills === 1 || R.chance(TUNE.great + (g.big?.jinja ? .1 : 0) + Math.min(.36, r.ab.k / 500))), lv = drillLv(g, key), mul = (auto ? (g.big?.jinja ? 1.3 : 1.2) : great ? 2 : 1) * (g.hot === key ? TUNE.hot : 1) * (1 + (lv - 1) * .15) * ageOf(r.age).g * chase(g, r) * lag(g) * zero(g, r, .3) * (1 + helpOf(g, 'o') * .03) * (g.big?.koku ? 1.2 : 1), up = drillUp(r), out = {}; g.dn[key] = (g.dn[key] ?? 0) + 1;
     for (const [k, v] of Object.entries(d.up ?? {})) { const n = Math.max(1, Math.round(v * r.gift[k] * mul * up * (trOf(r).drill ?? 1) + R.next() * .8)); r.ab[k] += n; out[k] = n; }
-    if (d.kg) { const ft = fat(r.kg, r.eat), n = ft ? Math.max(1, Math.round(d.kg * r.eat * mul * ft)) : 0, b = r.kg; r.kg += n; out.kg = n; grow(g, r, b); }
+    if (d.kg) { const ft = fat(r.kg, r.eat), n = ft ? Math.min(kgRoom(r), Math.max(1, Math.round(d.kg * r.eat * mul / lag(g) / zero(g, r, .3) * ft))) : 0, b = r.kg; r.kg += n; out.kg = n; grow(g, r, b); }
     const sk = d.sk && r.sk ? useSkill(r) : 0;
     return { great, out, sk, lvUp: drillLv(g, key) > lv ? drillLv(g, key) : 0 };
   }
@@ -388,10 +407,10 @@ export const odds = (a, sa, b, sb, fire) => { const e = edge(a, sa, b, sb, fire)
 // 相手の得意（7割で使う）を見込んだ勝ち目
 export const outlook = (r, st, foe) => ['o', 'y', 'h'].reduce((n, s) => n + (s === foe.like ? .7 : .15) * odds(r, st, foe, s), 0);
 export const clue = foe => [CLUE.like[foe.like][foe.c % 3], foe.deep ? '出げいこで見た！「組む」に 弱い' : CLUE.weak[foe.weak][foe.c % 2]];
-const foeLv = pos => { const d = divOf(pos), a = TUNE.foe[d], b = TUNE.foe[d + 1] ?? a + 10; return a + (b - a) * Math.min(1, (pos - divStart(d)) / RANKS[d][1]) * .9; };
+const foeLv = pos => { const d = divOf(pos), a = TUNE.foe[d], b = TUNE.foe[d + 1] ?? a + 10; if (d === 11) return a * (b / a) ** ((pos - SPACE) / 99); /* 宇宙では、1つ上がるごとに 同じ割合で 強くなる */ return a + (b - a) * Math.min(1, (pos - divStart(d)) / RANKS[d][1]) * .9; };
 export function foeAt(pos, R, name, i = 4, hard = 0) { // 番付に合った相手。強さは番付だけで決まる
-  const d = divOf(pos), a = TUNE.foe[d], b = TUNE.foe[d + 1] ?? a + 10, f = (pos - divStart(d)) / RANKS[d][1], lv = (a + (b - a) * Math.min(1, f) * .9) * TUNE.mix[d || hard ? 1 : 0][i] + R.int(-2, 2), like = R.pick(['o', 'y', 'h']), weak = R.pick(['a', 'w', 'k']), ab = {};
-  for (const k of AK) ab[k] = Math.max(4, Math.round(lv + R.int(-3, 3) + (STANCE[like].use[k] ? 3 : 0) - (k === weak ? lv * .12 : 0))); return { name, weak, c: R.int(0, 5), look: R.int(0, 8), ab, kg: Math.round(84 + Math.min(lv, 120) * .6 + Math.min(46, Math.max(0, lv - 1500) / 120) + R.int(-8, 10)), like, maw: R.pick(['#3a6fb0', '#8a3c3c', '#4d7a45', '#6a5a8a', '#8a6a3a', '#3a3a44']) };
+  const d = divOf(pos), lv = foeLv(pos) * TUNE.mix[d || hard ? 1 : 0][i] + R.int(-2, 2), like = R.pick(['o', 'y', 'h']), weak = R.pick(['a', 'w', 'k']), ab = {};
+  for (const k of AK) ab[k] = Math.max(4, Math.round(lv + R.int(-3, 3) + (STANCE[like].use[k] ? 3 : 0) - (k === weak ? lv * .12 : 0))); return { name, weak, c: R.int(0, 5), look: d === 11 ? R.pick(AREA[areaOf(pos)].look) : R.int(0, 8), ab, kg: Math.round(84 + Math.min(lv, 120) * .6 + Math.min(46, Math.max(0, lv - 1500) / 120) + R.int(-8, 10)), like, maw: R.pick(['#3a6fb0', '#8a3c3c', '#4d7a45', '#6a5a8a', '#8a6a3a', '#3a3a44']) };
 }
 export function rivalNow(g) { const m = monthOf(g), v = m < 12 ? 120 + (m - 8) * 3 : m < 22 ? 240 : m < 24 ? 250 : Math.min(m < 60 ? 250 * 1.06 ** (m - 22) : 1e9, RIV[g.top ?? 0]); /* こちらの強さには 合わせない。段が上がった時だけ、宿敵も 上がる */ return { name: RIVAL.name, ab: { p: Math.round(v + 6), w: Math.round(v - 3), a: Math.round(v), k: Math.round(v) }, kg: 128 + Math.round(Math.min(60, Math.max(0, m - 30) * .8)), like: 'o', weak: RIVAL.weak, look: RIVAL.look, c: 0, deep: !!g.done['2peek'], maw: RIVAL.maw, rival: true }; }
 export function bout(g, r, foe, st, fire) { // 1番。勝ち負けと、画面が動かすための押し引きの流れを返す
@@ -403,14 +422,14 @@ export function bout(g, r, foe, st, fire) { // 1番。勝ち負けと、画面�
 }
 
 // 相手の名前は、段の名簿から 強さの順に合う人を選ぶ。使い切ったら となりの段から借りる
-const groupOf = pos => pos >= WORLD ? 6 : Math.min(5, divOf(pos));
+const groupOf = pos => pos >= SPACE ? 7 : pos >= WORLD ? 6 : Math.min(5, divOf(pos));
 export function named(f, pos, used) {
-  const n = groupOf(pos), a = divStart(n), z = n === 6 ? WORLD + 99 : n === 5 ? WORLD - 1 : divStart(n + 1) - 1, lo = Math.log(foeLv(a) * (n ? .7 : .2)), hi = Math.log(foeLv(z) * 1.45), k = clamp((Math.log(Math.max(1, total(f) / 4)) - lo) / (hi - lo), 0, 1);
+  const n = groupOf(pos), a = divStart(n), z = n === 7 ? SPACE + 99 : n === 6 ? WORLD + 99 : n === 5 ? WORLD - 1 : divStart(n + 1) - 1, lo = Math.log(foeLv(a) * (n ? .7 : .2)), hi = Math.log(foeLv(z) * 1.45), k = clamp((Math.log(Math.max(1, total(f) / 4)) - lo) / (hi - lo), 0, 1);
   for (const i of [n, n - 1, n + 1, n - 2, n + 2]) { const l = NAMES[i]; if (!l) continue; const at = k * (l.length - 1), name = l.map((s, j) => [s, Math.abs(j - at)]).filter(([s]) => !used.has(s)).sort((p, q) => p[1] - q[1])[0]?.[0]; if (name) { used.add(name); return { ...f, name }; } }
   return { ...f, name: NAMES[n][0] };
 }
 // 番付表にのせる名前。相手として出てくる人と同じ
-export const tableOf = (div, n) => { const l = NAMES[div > 9 ? 6 : Math.min(5, div)], e = div >= 5 && div < 10 ? l.length - (9 - div) * 2 : l.length; return l.slice(Math.max(0, e - n), e).reverse(); };
+export const tableOf = (div, n) => { const l = NAMES[div > 10 ? 7 : div > 9 ? 6 : Math.min(5, div)], e = div >= 5 && div < 10 ? l.length - (9 - div) * 2 : l.length; return l.slice(Math.max(0, e - n), e).reverse(); };
 
 // ── 本場所
 function startBasho(g, m, R) {
@@ -418,14 +437,16 @@ function startBasho(g, m, R) {
   for (const r of g.riki) r.cold = m % 12 === 10 || m % 12 === 0;
   const top = m === 8 || m === 10 || m === 18 || m === 20 || m === 22 || (m > 22 && R.chance(.6));
   g.basho = { kind: 'basho', m, day: 0, rows: g.riki.map((r, i) => { const foes = [0, 1, 2, 3, 4, 5, 6].map(i => [R.next(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => named(foeAt(r.pos, R, '', i, m >= 14), r.pos, used)); if (m >= 12) foes.push(...foes.splice(foes.reduce((a, f, i) => total(f) > total(foes[a]) ? i : a, 0), 1)); /* 2年目からは、いちばん強い相手が最後の日 */ return { id: r.id, foes, marks: [], pos: r.pos }; }), feat: [], out: null };
-  const abroad = g.basho.rows.filter(w => w.pos >= WORLD), lead = (abroad.length ? abroad : [...g.basho.rows]).sort((a, b) => ropeRun(rOf(g, b.id)) - ropeRun(rOf(g, a.id)) || total(rOf(g, b.id)) - total(rOf(g, a.id)))[0];
+  const far = g.basho.rows.filter(w => w.pos >= SPACE), abroad = far.length ? far : g.basho.rows.filter(w => w.pos >= WORLD), lead = (abroad.length ? abroad : [...g.basho.rows]).sort((a, b) => ropeRun(rOf(g, b.id)) - ropeRun(rOf(g, a.id)) || total(rOf(g, b.id)) - total(rOf(g, a.id)))[0];
   // 自分で選ぶ一番（初日・中日・最後）には、力の近い相手を回す。7人の顔ぶれは変えないので、難しさは同じ
-  for (const w of g.basho.rows) { const r = rOf(g, w.id), last = m >= 12 ? w.foes.pop() : null, gap = f => Math.abs(outlook(r, f.like === 'o' ? 'h' : f.like === 'y' ? 'o' : 'y', f) - .5), l = [...w.foes].sort((a, b) => gap(a) - gap(b)), days = w === lead ? (last ? [0, 3] : [0, 6, 3]) : [3], out = []; for (const d of days) out[d] = l.shift(); const rest = w.foes.filter(f => l.includes(f)); for (let d = 0; d < w.foes.length; d++) out[d] ??= rest.shift(); w.foes = last ? [...out, last] : out; } if (m === 2) lead.foes[0] = named(foeAt(lead.pos, R, '', 1), lead.pos, used); if (top) lead.foes[5] = lead.pos >= WORLD ? rivalW(g) : rivalNow(g); g.basho.lead = lead.id;
+  for (const w of g.basho.rows) { const r = rOf(g, w.id), last = m >= 12 ? w.foes.pop() : null, gap = f => Math.abs(outlook(r, f.like === 'o' ? 'h' : f.like === 'y' ? 'o' : 'y', f) - .5), l = [...w.foes].sort((a, b) => gap(a) - gap(b)), days = w === lead ? (last ? [0, 3] : [0, 6, 3]) : [3], out = []; for (const d of days) out[d] = l.shift(); const rest = w.foes.filter(f => l.includes(f)); for (let d = 0; d < w.foes.length; d++) out[d] ??= rest.shift(); w.foes = last ? [...out, last] : out; } if (m === 2) lead.foes[0] = named(foeAt(lead.pos, R, '', 1), lead.pos, used); if (top) lead.foes[5] = lead.pos >= SPACE ? rivalU(lead.pos) : lead.pos >= WORLD ? rivalW(g) : rivalNow(g); g.basho.lead = lead.id;
   const s = stageNow(g), B = STAGE[s].boss; if (m >= 12 && B && divOf(lead.pos) === B.div && !(s === 3 && g.done.boss3)) lead.foes[6] = bossOf(s);
 }
 // 世界の宿敵。うちの いちばん上の順位で 3段階
-export const wrankOf = r => WORLD + 100 - r.pos;
-export function rivalW(g) { const k = Math.min(...g.riki.filter(r => r.pos >= WORLD).map(wrankOf), 100), v = WRIV.v[k > 50 ? 0 : k > 10 ? 1 : 2]; return { name: WRIV.name, ab: { p: v, w: Math.round(v * 1.06), a: Math.round(v * 1.04), k: Math.round(v * .9) }, kg: 172, like: WRIV.like, weak: WRIV.weak, look: WRIV.look, maw: WRIV.maw, c: 0, pos: 143, rival: true, wr: 1 }; }
+export const wrankOf = r => (r.pos >= SPACE ? SPACE : WORLD) + 100 - r.pos;
+// 宇宙の宿敵。その場所の まん中の相手より 少し強い
+export function rivalU(pos) { const a = areaOf(pos), v = Math.round(foeLv(SPACE + a * 25 + 14) * URIV.k[a]); return { name: URIV.name, ab: { p: Math.round(v * 1.08), w: Math.round(v * .9), a: v, k: Math.round(v * 1.02) }, kg: 200, like: URIV.like, weak: URIV.weak, look: URIV.look, maw: URIV.maw, c: 1, pos: 143, rival: true, ur: 1 }; }
+export function rivalW(g) { const k = Math.min(...g.riki.filter(r => r.pos >= WORLD && r.pos < SPACE).map(wrankOf), 100), v = WRIV.v[k > 50 ? 0 : k > 10 ? 1 : 2]; return { name: WRIV.name, ab: { p: v, w: Math.round(v * 1.06), a: Math.round(v * 1.04), k: Math.round(v * .9) }, kg: 172, like: WRIV.like, weak: WRIV.weak, look: WRIV.look, maw: WRIV.maw, c: 0, pos: 143, rival: true, wr: 1 }; }
 // 舞台の ぬし。いつ会っても 同じ強さ
 export const bestOf = g => best(g);
 export const bossOf = s => { const { v, div, ...b } = STAGE[s].boss; return { ...b, boss: s, ab: { p: v, w: v, a: v, k: v } }; };
@@ -459,39 +480,44 @@ export function playDay(g, st, fire) { // 1日ぶん進める。st は見せる�
   if (b.day >= 7) { if (b.po.length) { const w = b.rows.find(w => w.id === b.po[0]); w.foes[b.day] = poFoe(g, w); out.po = w.id; } else finish(g); } return out;
 }
 // 優勝は この組ごとに1人。幕内は 前頭から横綱まで、世界番付は 別
-export const cupOf = pos => pos >= WORLD ? 6 : Math.min(5, divOf(pos));
+export const cupOf = pos => pos >= SPACE ? 7 : pos >= WORLD ? 6 : Math.min(5, divOf(pos));
 // その日の相手。部屋対抗戦は1人1番だけ
 export const foeOf = (b, w) => b.kind === 'team' ? w.foes[0] : w.foes[b.day];
 // 決定戦の相手は、同じ段の もう1人の全勝力士。力の近い時は 宿敵が出てくる
-function poFoe(g, w) { return withRng(g, R => { const rv = w.pos >= WORLD ? rivalW(g) : rivalNow(g), f = foeAt(w.pos, R, '', b2(g) < 24 ? 6 : 5, 1); if (b2(g) >= 24) for (const a of AK) f.ab[a] = Math.round(f.ab[a] * 1.2); const k = total(rv) / total(f); if (b2(g) > 12 && k > .75 && k < 1.35 && !g.basho.rows.some(r => r.foes.some(x => x.rival))) return rv; return named(f, w.pos, new Set(g.basho.rows.flatMap(x => x.foes.map(y => y.name)))); }); }
+function poFoe(g, w) { return withRng(g, R => { const rv = w.pos >= SPACE ? rivalU(w.pos) : w.pos >= WORLD ? rivalW(g) : rivalNow(g), f = foeAt(w.pos, R, '', b2(g) < 24 ? 6 : 5, 1); if (b2(g) >= 24) for (const a of AK) f.ab[a] = Math.round(f.ab[a] * 1.2); const k = total(rv) / total(f); if (b2(g) > 12 && k > .75 && k < 1.35 && !g.basho.rows.some(r => r.foes.some(x => x.rival))) return rv; return named(f, w.pos, new Set(g.basho.rows.flatMap(x => x.foes.map(y => y.name)))); }); }
 const b2 = g => monthOf(g);
 // ── 部屋対抗戦。5人ずつ（弟子が少なければ その人数）。先に半分より多く勝った方
 export const teamNeed = b => Math.floor(b.rows.length / 2) + 1;
-export const wtOf = g => Math.min(3, g.done.wt ?? 0);
+export const wtOf = g => uniOn(g) ? 4 + Math.min(3, g.done.ut ?? 0) : Math.min(3, g.done.wt ?? 0);
+// 宇宙大会は、世界一に なってから。6月と 12月の 年2回
+export const uniOn = g => g.done.um != null && !!g.done.world, cupMonth = (g, m) => stageNow(g) >= 3 && (m % 12 === 5 || (m % 12 === 11 && uniOn(g)));
 function startWorld(g, R) { // 部屋べつ世界大会。相手の強さは いつも同じ。勝つまで 次へ進まない
   const ti = wtOf(g), t = WTEAM[ti], n = Math.min(5, g.riki.length), my = [...g.riki].sort((a, b) => total(b) - total(a)).slice(0, n), ab = v => ({ p: Math.round(v), w: Math.round(v), a: Math.round(v), k: Math.round(v) });
   const line = TUNE.wteam.slice(5 - n).map((k, i) => { const j = i + 5 - n, f = foeAt(0, R, t.men[j], 3); f.ab = ab(t.v * k); f.kg = 130 + j * 9; if (f.name === RIVAL.name) Object.assign(f, { look: RIVAL.look, maw: RIVAL.maw, like: RIVAL.like, weak: RIVAL.weak }); return f; });
   for (let i = line.length - 1; i > 0; i--) { const j = R.int(0, i); [line[i], line[j]] = [line[j], line[i]]; }
   g.basho = { kind: 'team', ti, heya: t.heya, m: monthOf(g), day: 0, lead: my[0].id, foes: [...line, { ...t.cap, ab: ab(t.v), c: 0, rival: true }], rows: [], ids: my.map(r => r.id), out: null }; g.queue.push({ t: 'order' }); }
-export function startTeam(g, R) { if (stageNow(g) === 3) return startWorld(g, R); const rv = rivalNow(g); const late = monthOf(g) >= 60; if (!late) for (const a of AK) rv.ab[a] = Math.round(rv.ab[a] * 1.15); /* 部屋の名誉がかかると 本気を出す */ const n = Math.min(5, g.riki.length), my = [...g.riki].sort((a, b) => total(b) - total(a)).slice(0, n), avg = my.reduce((s, r) => s + total(r), 0) / n;
+export function startTeam(g, R) { if (stageNow(g) >= 3) return startWorld(g, R); const rv = rivalNow(g); const late = monthOf(g) >= 60; if (!late) for (const a of AK) rv.ab[a] = Math.round(rv.ab[a] * 1.15); /* 部屋の名誉がかかると 本気を出す */ const n = Math.min(5, g.riki.length), my = [...g.riki].sort((a, b) => total(b) - total(a)).slice(0, n), avg = my.reduce((s, r) => s + total(r), 0) / n;
   const line = (late ? TUNE.team : [.9, .97, 1, 1.02]).slice(4 - (n - 1)).map((k, i) => { const v = total(rv) / 4 * k, f = foeAt(0, R, ['黒つむじ', '雨雲', '墨だるま', '夜の雲'][i], 3), t = total(f) / 4; for (const a of AK) f.ab[a] = Math.max(4, Math.round(f.ab[a] / t * v)); f.kg = 120 + i * 9 + R.int(0, 8); return f; });
   for (let i = line.length - 1; i > 0; i--) { const j = R.int(0, i); [line[i], line[j]] = [line[j], line[i]]; }
   g.basho = { kind: 'team', m: monthOf(g), day: 0, lead: my[0].id, foes: [...line, rv], rows: [], ids: my.map(r => r.id), out: null }; g.queue.push({ t: 'order' }); }
 function setOrder(g, ids) { const b = g.basho; if (!b || b.kind !== 'team') return; const ok = Array.isArray(ids) && ids.length === b.ids.length && b.ids.every(i => ids.includes(i)) ? ids : [...b.ids].reverse(); b.rows = ok.map((id, i) => ({ id, pos: rOf(g, id).pos, marks: [], foes: [b.foes[i]] })); }
 function finish(g) {
   const b = g.basho, lines = [], f0 = fansOf(g); let yen = 0, star = 0; const best = { up: 0 };
-  if (b.kind === 'team') { const n = b.rows.filter(w => w.marks[0]).length, win = n >= teamNeed(b), v = b.ti != null ? (win ? [200000, 400000, 2000000, 500000][b.ti] : 50000) : win ? 60000 : 15000, s = b.ti != null ? (win ? [60, 100, 300, 80][b.ti] : 20) : win ? 30 : 8; g.money += v; g.star += s; g.fame += win ? 25 : 5; b.out = { fan: fansOf(g) - f0, team: win, n, yen: v, star: s, rows: b.rows.map(w => ({ id: w.id, w: w.marks[0] ? 1 : 0, l: w.marks[0] === false ? 1 : 0, from: w.pos, to: w.pos })) }; return; }
+  if (b.kind === 'team') { const n = b.rows.filter(w => w.marks[0]).length, win = n >= teamNeed(b), v = b.ti != null ? (win ? [200000, 400000, 2000000, 500000, 1000000, 2000000, 10000000, 2000000][b.ti] : 50000) : win ? 60000 : 15000, s = b.ti != null ? (win ? [60, 100, 300, 80, 200, 400, 1000, 300][b.ti] : 20) : win ? 30 : 8; g.money += v; g.star += s; g.fame += win ? 25 : 5; b.out = { fan: fansOf(g) - f0, team: win, n, yen: v, star: s, rows: b.rows.map(w => ({ id: w.id, w: w.marks[0] ? 1 : 0, l: w.marks[0] === false ? 1 : 0, from: w.pos, to: w.pos })) }; return; }
   if (b.kind === 'town') { const n = b.rows[0].marks.filter(Boolean).length, v = [1500, 3000, 6000, 12000][n] * (1 + (b.yr ?? 0)); g.money += v; g.fame += n * 2; b.out = { fan: fansOf(g) - f0, town: n, yen: v, star: 0, rows: [{ id: b.rows[0].id, w: n, l: n < 3 ? 1 : 0, from: b.rows[0].pos, to: b.rows[0].pos }] }; return; }
   for (const w of b.rows) {
     const r = rOf(g, w.id), n = w.marks.filter(Boolean).length, from = r.pos, d = divOf(from), yusho = w.champ === true;
-    const mv = n >= 4 ? Math.round(TUNE.rank[n] * (TUNE.step[d] ?? TUNE.step[4])) : -(4 - n) * 3; const cap = from >= WORLD ? WORLD + 99 : WORLD - 1; let to = clamp(from + mv, 0, cap); if (b.m >= 12 && n >= 5) for (let k = 0; k < (from >= WORLD ? 7 : 18) && to < cap && foeLv(to + 1) < total(r) / 4 * (to < 80 ? 1.15 : 1); k++) to++; /* 段に合わないほど強い人は、早く上がる */ if (yusho && divOf(to) === d && d < 9) to = divStart(d + 1);
-    if (from >= WORLD) to = Math.max(WORLD, n >= 4 ? to : from - (4 - n) * 3); else if (from < 140) to = Math.min(to, 140); else if (n >= 4) { const prev = r.hist.at(-1); to = from === 140 ? from + (n >= 5) : from === 141 ? from + (n >= 6) : from === 142 && yusho && prev?.yusho && prev.at === 142 ? 143 : from; } else to = from === 143 ? 143 : from === 142 ? 141 : from - (4 - n) * 2; /* 三役から上は 1つずつ。横綱は、大関で2場所つづけて優勝。横綱は 下がらない */ if (n >= 4 && from < 140) while (to > 80 && to > from + [1, 2, 4, 6][n - 4] && foeLv(to) > total(r) / 4 * 1.3) to--; /* 幕下から上は、力に見合う所まで。ただし 勝った数ごとの 最低の上がり幅は 守る */
+    const mv = n >= 4 ? Math.round(d === 11 ? [0, 0, 0, 0, 2, 4, 6, 7][n] : TUNE.rank[n] * (TUNE.step[d] ?? TUNE.step[4])) : -(4 - n) * 3; const cap = from >= SPACE ? SPACE + 99 : from >= WORLD ? SPACE - 1 : WORLD - 1; let to = clamp(from + mv, 0, cap); if (b.m >= 12 && n >= 5) for (let k = 0; k < (from >= SPACE ? 0 : from >= WORLD ? (g.done.um != null ? 25 : 7) : 18) && to < cap && foeLv(to + 1) < total(r) / 4 * (to < 80 ? 1.15 : 1); k++) to++; /* 段に合わないほど強い人は、早く上がる */ if (yusho && divOf(to) === d && d < 9) to = divStart(d + 1);
+    if (from >= WORLD) to = Math.max(from >= SPACE ? SPACE : WORLD, n >= 4 ? to : from - (4 - n) * 3); else if (from < 140) to = Math.min(to, 140); else if (n >= 4) { const prev = r.hist.at(-1); to = from === 140 ? from + (n >= 5) : from === 141 ? from + (n >= 6) : from === 142 && yusho && prev?.yusho && prev.at === 142 ? 143 : from; } else to = from === 143 ? 143 : from === 142 ? 141 : from - (4 - n) * 2; /* 三役から上は 1つずつ。横綱は、大関で2場所つづけて優勝。横綱は 下がらない */ if (n >= 4 && from < 140) while (to > 80 && to > from + [1, 2, 4, 6][n - 4] && foeLv(to) > total(r) / 4 * 1.3) to--; /* 幕下から上は、力に見合う所まで。ただし 勝った数ごとの 最低の上がり幅は 守る */
     r.pos = to; r.w += n; r.l += 7 - n; r.best = Math.max(r.best, to); r.gold = divOf(r.best) >= 2; r.hist.push({ m: b.m, n, to, yusho, at: from }); if (yusho) { r.win++; g.champ++; }
     const v = n * TUNE.prize[0] + (n >= 4 ? TUNE.prize[1] : 0) + (yusho ? TUNE.prize[2] : 0); yen += v; star += n + (n >= 4 ? 4 : 0) + (yusho ? 10 : 0); g.fame += (n >= 4 ? 3 : 0) + (yusho ? 10 : 0);
     for (const k of AK) r.ab[k] += 1; r.tired = Math.min(100, r.tired + (g.big?.onsen ? 12 : 25) * (trOf(r).tire ?? 1)); lines.push({ id: r.id, po: w.champ, w: n, l: 7 - n, from, to, yusho });
   }
-  if (g.big?.bus) star = Math.round(star * 1.5); g.money += yen; g.star += star; b.out = { fan: fansOf(g) - f0, yen, star, rows: lines };
+  if (g.big?.bus) star = Math.round(star * 1.5); if (g.done.um != null) { star *= 2; yen = Math.round(yen * 1.6 / 1000) * 1000; } /* 宇宙では お金も★も たっぷり */ if (g.big?.zou) { star *= 2; yen *= 2; } g.money += yen; g.star += star; b.out = { fan: fansOf(g) - f0, yen, star, rows: lines };
 }
+// 宇宙番付の 節目。新しい場所に 着くたびに、その星の人も ファンになる
+function uranks(g, o) { const u = o.rows.filter(x => x.to >= SPACE).sort((p, q) => q.to - p.to)[0], k = SPACE + 100 - u.to, hit = [1, 25, 50, 75].filter(n => k <= n && !g.done['u' + n]); if (!hit.length) return; const f0 = fansOf(g), star = { 75: 300, 50: 500, 25: 800, 1: 2000 }[hit[0]]; for (const n of hit) g.done['u' + n] = 1; g.uf = Math.max(g.uf ?? 1, { 75: 2, 50: 3, 25: 4, 1: 4 }[hit[0]]); g.star += star; g.fame += 40; g.queue.push({ t: 'urank', id: u.id, n: hit[0], star, fan: fansOf(g) - f0 });
+  if (hit[0] === 1) talk(g, 'kuro', '…1位は、きみたちの ものだ。', '空の いちばん上まで、よく 来たな。'); else if (hit[0] === 25) talk(g, 'kuro', 'とうとう ここまで 来たか。', 'ここは 銀河の まん中。わたしの 土俵だ。'); }
 // 舞台が変わる
 function newStage(g) { const s = stageNow(g); g.done['st' + s] = 1; g.queue.push({ t: 'stage', s, beat: g.done['boss' + (s - 1)] ? 1 : 0 }); }
 // うちの段が上がると、宿敵も 上がってくる
@@ -499,7 +525,8 @@ const RIVSAY = { 4: [`うちの${RIVAL.name}も、先月 十両に なった。`
 export function endBasho(g) { // 結果を見たあと。次の扉を開ける
   const b = g.basho, o = b.out; g.basho = null;
   if (b.kind === 'team' && b.ti != null) { const i = b.ti; // 部屋べつ世界大会
-    if (!o.team) return void talk(g, i === 2 ? 'rival' : 'kaicho', ...(i === 2 ? ['まだ 早かったな。だが、いい目を していた。', '来年も ここで 待っているぞ。'] : ['おしかった！ 世界は 広いなあ。', '来年 また、同じ相手に いどもう。'])); g.done.teamWin = (g.done.teamWin ?? 0) + 1; g.done.team = 1; g.done.wt = Math.max(g.done.wt ?? 0, i + 1); g.fame += [40, 60, 300, 40][i];
+    if (!o.team && i > 3) return void talk(g, i === 6 ? 'kuro' : 'kaicho', ...(i === 6 ? ['…また 1つ、光が 消えた。', '半年後に また 来るが いい。'] : ['おしかった！ 宇宙は 広いなあ。', '半年後に また、同じ相手に いどもう。'])); if (!o.team) return void talk(g, i === 2 ? 'rival' : 'kaicho', ...(i === 2 ? ['まだ 早かったな。だが、いい目を していた。', '来年も ここで 待っているぞ。'] : ['おしかった！ 世界は 広いなあ。', '来年 また、同じ相手に いどもう。'])); g.done.teamWin = (g.done.teamWin ?? 0) + 1; g.done.team = 1; if (i > 3) g.done.ut = Math.max(g.done.ut ?? 0, i - 3); else g.done.wt = Math.max(g.done.wt ?? 0, i + 1); g.fame += [40, 60, 300, 40, 60, 80, 300, 60][i];
+    if (i === 6 && once(g, 'uni')) { g.uf = 5; g.queue.push({ t: 'uchu', m: monthOf(g) }); talk(g, 'kuro', '…光だ。わたしの 土俵に、はじめて 光が さした。', 'ありがとう。もう、だれの光も 消さない。', 'きみたちの部屋の ちゃんこを、こんど 食べに 行っても いいか？'); return; }
     if (i === 2 && once(g, 'world')) { g.queue.push({ t: 'sekai', m: monthOf(g) }); talk(g, 'rival', '…みごとだ。', 'あの 空き地の 部屋が、世界一か。', 'わしの 土俵人生で、いちばん いい相撲だった。礼を 言うぞ。'); } else g.queue.push({ t: 'teamwin', i }); return; }
   if (b.kind === 'team') { talk(g, 'rival', ...(o.team ? ['むむむ…。5人とも、よく育てたものだ。', '来年は こうは いかんぞ。'] : ['わっはっは。部屋の力とは、こういうものだ。', '1人だけ強くても 勝てんのだよ。'])); if (o.team) { g.done.teamWin = (g.done.teamWin ?? 0) + 1; if (once(g, 'team')) g.queue.push({ t: 'teamwin' }); } return; }
   if (b.kind === 'town') { if (o.town === 3) talk(g, 'kaicho', b.yr > 1 ? '町の外の大会でも 優勝とは！' : b.yr ? '2回目の大会も みごとだ！' : '優勝だ！ いやあ、見ていて気持ちがよかった。', '商店街で、この部屋を応援するよ。'); else talk(g, 'kaicho', b.yr && o.town < 2 && !g.open.fac.includes('miyage') ? 'おしかったな。みやげ屋は、また来年 考えよう。' : 'いい相撲だった。これからも応援するよ。');
@@ -507,7 +534,7 @@ export function endBasho(g) { // 結果を見たあと。次の扉を開ける
   const good = o.rows.some(x => x.w >= 4), yu = o.rows.find(x => x.yusho);
   const near = o.rows.find(x => x.po === false), top5 = o.rows.filter(x => x.yusho && divOf(x.from) >= 5).sort((p, q) => q.from - p.from)[0]; if (yu) { const y = top5 ?? yu; g.queue.push({ t: 'yusho', id: y.id, div: divOf(y.from), n: g.champ, first: once(g, 'yusho') ? 1 : 0, maku: top5 && once(g, 'makuyu') ? 1 : 0, w: y.from >= WORLD && once(g, 'wyu') ? 1 : 0 }); if (top5 && top5.from === 142 && top5.to === 142) talk(g, 'oyakata', `${rOf(g, top5.id).name}、大関で 優勝だ！`, '次の場所も 優勝すれば…横綱だぞ！'); } else if (near) talk(g, 'oyakata', '全勝したのに、決定戦で あと1つ…。', 'くやしいが、胸をはれ。もう 手は とどいているぞ。');
   for (const x of o.rows) if (x.to === 143 && x.from < 143) { g.done.tunaN = (g.done.tunaN ?? 0) + 1; g.queue.push({ t: 'tuna', id: x.id, first: once(g, 'tuna') ? 1 : 0, n: g.done.tunaN }); } else if (divOf(x.to) > divOf(x.from)) g.queue.push({ t: 'rank', id: x.id, from: x.from, to: x.to });
-  const wt = o.rows.filter(x => x.to >= WORLD).sort((p, q) => q.to - p.to)[0]; if (wt) { const k = WORLD + 100 - wt.to, hit = [1, 10, 50].filter(n => k <= n && !g.done['w' + n]); if (hit.length) { for (const n of hit) g.done['w' + n] = 1; g.star += { 50: 60, 10: 120, 1: 300 }[hit[0]]; g.fame += 30; g.queue.push({ t: 'wrank', id: wt.id, n: hit[0], star: { 50: 60, 10: 120, 1: 300 }[hit[0]] }); if (hit[0] > 1) talk(g, 'byaku', ...(hit[0] === 50 ? ['ほう、もう そこまで 来たか。', 'では、わたしも 本気の 稽古を 始めよう。'] : ['10位…。わたしの 背中が 見えたか。', '次は、全部の力で 相手をする。'])); else talk(g, 'byaku', '…負けた。1位は きみたちの ものだ。', 'こんなに 楽しい 相撲は、10年ぶりだった。'); } } // 世界番付の 節目
+  if (o.rows.some(x => x.to >= SPACE)) uranks(g, o); const wt = o.rows.filter(x => x.to >= WORLD && x.to < SPACE).sort((p, q) => q.to - p.to)[0]; if (wt) { const k = WORLD + 100 - wt.to, hit = [1, 10, 50].filter(n => k <= n && !g.done['w' + n]); if (hit.length) { for (const n of hit) g.done['w' + n] = 1; g.star += { 50: 60, 10: 120, 1: 300 }[hit[0]]; g.fame += 30; g.queue.push({ t: 'wrank', id: wt.id, n: hit[0], star: { 50: 60, 10: 120, 1: 300 }[hit[0]] }); if (hit[0] > 1) talk(g, 'byaku', ...(hit[0] === 50 ? ['ほう、もう そこまで 来たか。', 'では、わたしも 本気の 稽古を 始めよう。'] : ['10位…。わたしの 背中が 見えたか。', '次は、全部の力で 相手をする。'])); else talk(g, 'byaku', '…負けた。1位は きみたちの ものだ。', 'こんなに 楽しい 相撲は、10年ぶりだった。'); } } // 世界番付の 節目
   const up = Math.max(...o.rows.map(x => divOf(x.to))); if (up > (g.top ?? 0)) { const was = stageNow(g); g.top = up; g.queue.push({ t: 'open', div: up }); if (stageNow(g) > was) newStage(g); if (b.m >= 24 && RIVSAY[up]) talk(g, 'rival', ...RIVSAY[up]); } // 段が上がるたび、部屋が立派になる
   if (b.m === 2) talk(g, 'oyakata', good ? '上出来だ！ しかし、まだまだ細いな。' : o.rows.some(x => x.w) ? '1つ勝てたな。だが、くやしさを忘れるな。' : 'くやしいか。その気持ちを忘れるな。', '土俵の外でも、強くなる方法はあるぞ。');
   if (b.m === 4 && !good) talk(g, 'okami', Math.max(...o.rows.map(x => x.w)) >= 3 ? 'あと1つでしたね…。来月は 商店街の大会が あるそうですよ。' : '先輩たちは 強いですね…。来月は 商店街の大会が あるそうですよ。');
@@ -515,7 +542,7 @@ export function endBasho(g) { // 結果を見たあと。次の扉を開ける
   if ((good || b.m >= 6) && once(g, 'lab')) { talk(g, 'oyakata', 'もらった★で、新しい稽古を考えるか。', '「メニュー」に「研究」がふえたぞ。', '★で、施設のレベルも 上げられる。建物を さわってみろ。'); }
   if (b.m >= 6 && once(g, 'fan2')) { talk(g, 'fan', '場所を見ました！ 友だちにも すすめますね。'); openFac(g, 'nobori'); }
   const riv = b.rows.find(x => x.foes[5]?.rival); // 宿敵に勝ったか負けたかで、毎回 反応がある
-  if (riv?.foes[5].wr) { const w = riv.marks[5]; if (w) g.done.wrivWin = (g.done.wrivWin ?? 0) + 1; talk(g, 'byaku', ...(w ? [['みごとな 相撲だ。', '次に 会う時まで、氷の上で 四股を ふんでいよう。'], ['…強い。', '遠くまで 来た かいが あったな。'], ['また 負けたか。ふしぎと、くやしさより 楽しさが 勝つ。']] : [['まだ 早い。', 'だが、筋は いい。'], ['世界の 風は つめたいだろう。', 'なれるまで、何度でも 来い。'], ['今日は わたしの 勝ちだ。', 'きみの部屋の ちゃんこ、うまそうだな。']])[(b.m >> 1) % 3]); } else if (riv) { if (riv.marks[5]) { if (once(g, 'beat')) g.queue.push({ t: 'beat', id: riv.id }); const n = g.done.rivWin = (g.done.rivWin ?? 0) + 1; talk(g, 'rival', ...(n === 1 ? [`うちの${RIVAL.name}に勝つとは…。`, '次は 本気を出させてもらうぞ。'] : n % 2 ? ['ええい、また負けたか！', '帰ったら 稽古だ、稽古！'] : n % 4 ? ['まぐれが 2度も つづくものか…。', '…いや、強くなったな。みとめよう。'] : ['また やられたか。', 'お前の部屋と やる日が、楽しみに なってきたぞ。']));  } else talk(g, 'rival', ...(b.m === 8 ? ['どうだ、これが相撲というものだ。', '出直してこい。わっはっは。'] : b.m === 18 ? ['一年たっても、その程度か。', '来月 うちへ来い。稽古を つけてやる。'] : [g.done.beat ? ['見たか。借りは返したぞ。'] : ['まだまだだな。', 'だが…少しは 強くなったようだ。'], ['今日のところは うちの勝ちだ。', 'また 腕をみがいて来い。'], [`${RIVAL.name}も、毎日 稽古しているのだ。`, 'かんたんには 負けんよ。'], ['いい相撲だった。', '…おっと、今のは 聞かなかったことにしろ。']][(b.m >> 1) % 4])); }
+  if (riv?.foes[5].ur) { const w = riv.marks[5]; if (w) g.done.urivWin = (g.done.urivWin ?? 0) + 1; talk(g, 'kuro', ...(w ? [['…まぶしい。', 'きみは、消えない 光なのか。'], ['わたしを 押した者は、はじめてだ。', '銀河の まん中で 待っている。'], ['ふしぎだ。負けたのに、すこし あたたかい。']] : [['…また 1つ、星が 消えた。'], ['わたしの 前では、時間も ゆっくり すすむ。', 'あわてず、強く なって 来い。'], ['いい 光だった。だが、まだ 小さい。']])[(b.m >> 1) % 3]); } else if (riv?.foes[5].wr) { const w = riv.marks[5]; if (w) g.done.wrivWin = (g.done.wrivWin ?? 0) + 1; talk(g, 'byaku', ...(w ? [['みごとな 相撲だ。', '次に 会う時まで、氷の上で 四股を ふんでいよう。'], ['…強い。', '遠くまで 来た かいが あったな。'], ['また 負けたか。ふしぎと、くやしさより 楽しさが 勝つ。']] : [['まだ 早い。', 'だが、筋は いい。'], ['世界の 風は つめたいだろう。', 'なれるまで、何度でも 来い。'], ['今日は わたしの 勝ちだ。', 'きみの部屋の ちゃんこ、うまそうだな。']])[(b.m >> 1) % 3]); } else if (riv) { if (riv.marks[5]) { if (once(g, 'beat')) g.queue.push({ t: 'beat', id: riv.id }); const n = g.done.rivWin = (g.done.rivWin ?? 0) + 1; talk(g, 'rival', ...(n === 1 ? [`うちの${RIVAL.name}に勝つとは…。`, '次は 本気を出させてもらうぞ。'] : n % 2 ? ['ええい、また負けたか！', '帰ったら 稽古だ、稽古！'] : n % 4 ? ['まぐれが 2度も つづくものか…。', '…いや、強くなったな。みとめよう。'] : ['また やられたか。', 'お前の部屋と やる日が、楽しみに なってきたぞ。']));  } else talk(g, 'rival', ...(b.m === 8 ? ['どうだ、これが相撲というものだ。', '出直してこい。わっはっは。'] : b.m === 18 ? ['一年たっても、その程度か。', '来月 うちへ来い。稽古を つけてやる。'] : [g.done.beat ? ['見たか。借りは返したぞ。'] : ['まだまだだな。', 'だが…少しは 強くなったようだ。'], ['今日のところは うちの勝ちだ。', 'また 腕をみがいて来い。'], [`${RIVAL.name}も、毎日 稽古しているのだ。`, 'かんたんには 負けんよ。'], ['いい相撲だった。', '…おっと、今のは 聞かなかったことにしろ。']][(b.m >> 1) % 4])); }
   const bs = b.rows.find(x => x.foes[6]?.boss != null); if (bs) { const s = bs.foes[6].boss; if (bs.marks[6] && once(g, 'boss' + s)) { const st = [10, 40, 0, 200][s]; g.star += st; g.fame += 10; g.queue.push({ t: 'boss', id: bs.id, s, star: st }); } }
   if (b.m === 8 && once(g, 'third')) g.queue.push({ t: 'join', key: withRng(g, R => R.pick(EATER.filter(k => !g.riki.some(r => r.key === k) && !g.old.some(o => o.key === k)))) });
   if (b.m === 18 && once(g, 'waza')) { talk(g, 'oyakata', '力だけでは まだ足りん。技を みがくんだ。'); g.open.drill.push('waza'); g.queue.push({ t: 'new', kind: 'drill', key: 'waza' }); }
