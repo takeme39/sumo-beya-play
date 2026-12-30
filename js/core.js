@@ -1,7 +1,7 @@
 // 相撲部屋の仕組み。画面を知らない。step() で1こま進め、起きた事を返す。
 // 話やカードは g.queue に積む。queue が空でない間・場所の間は時間が止まる。
 import { makeRng } from './rng.js';
-import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN } from './data.js';
+import { BIG, TRIP, AB, AK, TPM, DAY0, NIGHT, TUNE, RANKS, sizeOf, rankName, divOf, divStart, STANCE, BEATS, HIT, CLUE, CAMP, DESHI, TRAIT, STARTER, EATER, SKILL, JUNKAI, JOB, SHITAKU, HOUSES, ageOf, FAC, COMBO, DRILL, STUDY, NAMES, RIVAL, TOWN, STAGE, stageOf, RIV, GUEST, WORLD, WRIV, WTEAM, TOUR, FAN, PACE, LETTER } from './data.js';
 
 export const stageNow = g => stageOf(g.top ?? 0);
 // いまの会場。商店街の大会だけは いつもの空き地
@@ -88,6 +88,12 @@ export const fansOf = g => { const f = fameOf(g); return Math.round(f * 2 + f **
 // 客席で うちの旗を ふる人の割合
 export const cheerOf = g => clamp((Math.log10(Math.max(1, fansOf(g))) - 2) / 4.2, 0, .95);
 
+// 目安より おくれている部屋は、よく伸びる（9年目から。いちばん大きくて 2.2倍）
+export const lag = g => { const m = g.t / TPM; if (m < PACE[0][0]) return 1; const i = PACE.findLastIndex(p => p[0] <= m), [a, u] = PACE[i], [b, v] = PACE[i + 1] ?? [a + 1, u], t = Math.min(1, (m - a) / (b - a)); return clamp((u * (v / u) ** t / (total(best(g)) / 4)) ** 1.3, 1, 2.2); };
+// 同じ子からの手紙。まとめて なしとげた時は、いちばん新しい1通だけ
+const LETCOND = { kachi: g => g.done.kachi, yusho: g => g.done.yusho, juryo: g => (g.top ?? 0) >= 4, makuyu: g => g.done.makuyu, tuna: g => g.done.tuna, wm: g => g.done.wm != null, world: g => g.done.world };
+function letter(g) { const l = Object.keys(LETTER).filter(k => !g.done['lt' + k] && LETCOND[k]?.(g)); if (!l.length) return; for (const k of l) g.done['lt' + k] = 1; g.queue.push({ t: 'letter', k: l.at(-1), id: [...g.riki].sort((a, b) => b.pos - a.pos)[0].id }); }
+
 function solid(g) { // 歩けないます
   if (g.grid) return g.grid; const [W, D] = land(g), a = Array.from({ length: D + 2 }, () => new Array(W).fill(0));
   for (const f of g.fac) if (!FAC[f.type].flat && !FAC[f.type].thru) for (let j = 0; j < FAC[f.type].d; j++) for (let i = 0; i < FAC[f.type].w; i++) a[f.y + j][f.x + i] = 1;
@@ -160,7 +166,7 @@ function openFac(g, ...ks) { for (const k of ks) if (!g.open.fac.includes(k)) { 
 // 飛行機を買った次の月から、横綱は 世界番付の いちばん下に のる
 function goWorld(g, m) { if (!g.big?.plane || m < g.big.plane) return; for (const r of g.riki) if (r.pos === WORLD - 1) { r.pos = WORLD; r.best = Math.max(r.best, WORLD); if (g.done.wm != null) talk(g, 'okami', `${r.name}の 名前が、世界番付に のりましたよ！`); } if (g.done.wm == null && g.riki.some(r => r.pos >= WORLD)) { g.done.wm = m; g.top = 10; } }
 function story(g, m, R) {
-  goWorld(g, m); const fan = m > 0 ? FAN.filter(([n]) => fansOf(g) >= n && !g.done['fan' + n]) : []; if (fan.length) { for (const [n] of fan) g.done['fan' + n] = 1; const [n, s] = fan.at(-1); g.star += s; g.queue.push({ t: 'fans', n, star: s }); }
+  goWorld(g, m); const fan = m > 0 ? FAN.filter(([n]) => fansOf(g) >= n && !g.done['fan' + n]) : []; if (fan.length) { for (const [n] of fan) g.done['fan' + n] = 1; const [n, s] = fan.at(-1); g.star += s; g.queue.push({ t: 'fans', n, star: s }); } if (m > 3) letter(g);
     if (stageNow(g) && !g.done['st' + stageNow(g)]) newStage(g); /* 前の版の記録 */ findCombo(g); if (m > 0 && m % 12 === 0 && once(g, 'y' + m)) g.queue.push({ t: 'year', y: m / 12 }); if (m >= 12) year2(g, m, R);
   if (m === 0 && once(g, 's0')) talk(g, 'okami', '弟子たちは、放っておいても 自分で稽古します。', '「特別稽古」を使うと、その場で ぐんとのびますよ。', '毎月、「今月の稽古」だけは 効きめが1.5倍です。');
   if (m === 1 && once(g, 's1')) { const has = g.fac.some(f => f.type === 'shiko'); talk(g, 'maker', has ? '大工の源です。四股の広場、いい出来だろう。' : '大工の源です。空き地がもったいないねえ。', has ? '来月は 初めての場所だってな。がんばれよ！' : '「建てる」から、四股の広場を 作ってみなよ。足腰がのびるぜ。'); }
@@ -307,7 +313,7 @@ function live(g, r, tk, ev, R) {
   const f = g.fac.find(q => q.id === r.fac);
   if (f && r.act !== 'idle') { // 使い終わった
     const F = FAC[f.type], slow = r.tired > 75 ? .5 : 1, up = power1(f); f.n++;
-    for (const [k, v] of Object.entries(F.gain ?? {})) gain(r, k, v * up * (1 + .3 * Math.max(0, (g.top ?? 0) - 2)) * boost(g, f, k) * ageOf(r.age).g * chase(g, r) * r.gift[k] * slow * TUNE.auto * (.8 + R.next() * .4), ev, f);
+    for (const [k, v] of Object.entries(F.gain ?? {})) gain(r, k, v * up * (1 + .3 * Math.max(0, (g.top ?? 0) - 2)) * boost(g, f, k) * ageOf(r.age).g * chase(g, r) * lag(g) * r.gift[k] * slow * TUNE.auto * (.8 + R.next() * .4), ev, f);
     if (F.eat) { const b = r.kg; gain(r, 'kg', F.eat * up * boost(g, f, 'kg') * r.eat * (g.mod.nabe ? 1.5 : 1) * fat(r.kg, r.eat), ev, f); grow(g, r, b); r.ate = monthOf(g) + (tk > 45 ? .5 : 0); }
     if (F.gain) r.tired = Math.min(100, r.tired + (g.big?.onsen ? 4 : 9) * (trOf(r).tire ?? 1)); if (F.rest) { const q = Math.round(F.rest * up * boost(g, f, 'rest')); r.tired = Math.max(0, r.tired - q); if (!F.eat && !F.gain) ev.push({ k: 'pop', id: r.id, s: '疲れ −' + q, c: 'g' }); }
     r.fac = 0; r.act = 'idle'; r.until = g.t + R.int(1, 3); return;
@@ -356,7 +362,7 @@ function autoDrill(g, R, purse) { let n = 0; const had = g.money; if (g.open.aut
 // 強くなった弟子ほど、1回の稽古が 濃くなる
 const drillUp = r => 1 + .14 * Math.sqrt(Math.max(0, total(r) - 8000) / 1000);
 function drill1(g, r, key, R, auto = 0) { const d = DRILL[key]; {
-    r.ki -= d.ki; g.money -= d.yen; g.drills = (g.drills ?? 0) + 1; const great = !auto && (g.drills === 1 || R.chance(TUNE.great + (g.big?.jinja ? .1 : 0) + Math.min(.36, r.ab.k / 500))), lv = drillLv(g, key), mul = (auto ? (g.big?.jinja ? 1.3 : 1.2) : great ? 2 : 1) * (g.hot === key ? TUNE.hot : 1) * (1 + (lv - 1) * .15) * ageOf(r.age).g * chase(g, r) * (1 + helpOf(g, 'o') * .03) * (g.big?.koku ? 1.2 : 1), up = drillUp(r), out = {}; g.dn[key] = (g.dn[key] ?? 0) + 1;
+    r.ki -= d.ki; g.money -= d.yen; g.drills = (g.drills ?? 0) + 1; const great = !auto && (g.drills === 1 || R.chance(TUNE.great + (g.big?.jinja ? .1 : 0) + Math.min(.36, r.ab.k / 500))), lv = drillLv(g, key), mul = (auto ? (g.big?.jinja ? 1.3 : 1.2) : great ? 2 : 1) * (g.hot === key ? TUNE.hot : 1) * (1 + (lv - 1) * .15) * ageOf(r.age).g * chase(g, r) * lag(g) * (1 + helpOf(g, 'o') * .03) * (g.big?.koku ? 1.2 : 1), up = drillUp(r), out = {}; g.dn[key] = (g.dn[key] ?? 0) + 1;
     for (const [k, v] of Object.entries(d.up ?? {})) { const n = Math.max(1, Math.round(v * r.gift[k] * mul * up * (trOf(r).drill ?? 1) + R.next() * .8)); r.ab[k] += n; out[k] = n; }
     if (d.kg) { const ft = fat(r.kg, r.eat), n = ft ? Math.max(1, Math.round(d.kg * r.eat * mul * ft)) : 0, b = r.kg; r.kg += n; out.kg = n; grow(g, r, b); }
     const sk = d.sk && r.sk ? useSkill(r) : 0;
@@ -525,6 +531,7 @@ export function ack(g, arg) {
   if (q.t === 'scout') { const k = q.keys.includes(arg?.key) && !known(g, arg.key) ? arg.key : null, late = () => { /* えらばなかった人は 待つ */ for (const x of q.keys) if (!g.wait.includes(x) && !known(g, x)) g.wait.push(x); }; g.wait ??= []; const fee = k && feeOf(q, k); if (k && g.money >= fee) { if (g.riki.length >= menMax(g) && arg.out) { const v = graduate(g, arg.out); if (v) g.queue.unshift({ t: 'sotsu', ...v }); } if (g.riki.length < menMax(g)) { g.money -= fee; enter(g, k, arg.name); const rest = q.keys.filter(x => x !== k); if (rest.length) g.queue.splice(g.queue[0]?.t === 'sotsu' ? 1 : 0, 0, { t: 'scout', keys: rest, more: 1, call: q.call }); } } late(); g.wait = g.wait.filter(x => !known(g, x)); }
   if (q.t === 'sotsu' && q.o.best >= WORLD - 1 && q.o.sk && g.riki.length) g.queue.unshift({ t: 'tsugu', key: q.o.key, name: q.o.name, look: q.o.look, maw: q.o.maw, kg: q.o.kg, lv: Math.max(3, Math.round(q.o.sk * .6)), give: Object.fromEntries(AK.map(k => [k, Math.round(q.o.ab[k] * .12)])) }); // 引退した横綱の 技を つぐ
   if (q.t === 'tsugu') { const r = rOf(g, arg?.id) ?? best(g); r.sk ??= { lv: 1, n: 0 }; r.sk2 = { key: q.key, lv: q.lv, n: 0 }; for (const k of AK) r.ab[k] += q.give[k]; g.queue.unshift({ t: 'tsugare', id: r.id, key: q.key, lv: q.lv, give: q.give, from: q.name }); }
+  if (q.t === 'letter') for (const r of g.riki) r.ki = Math.max(r.ki, kiMax(g)); // うれしくて 気力が みなぎる
   if (q.t === 'order') setOrder(g, arg?.ids);
   if (q.t === 'junkai') { const k = JUNKAI[arg?.key] ? arg.key : 'yu', out = []; const yr = Math.max(1, yearOf(g) - 1); if (k === 'minato') g.money += portYen(g); if (k === 'shiro') g.fame += 25; for (const r of g.riki) { const o = {}; if (k === 'yu') for (const a of AK) { o[a] = Math.round(Math.max((4 + r.gift[a] * 2) * yr ** 1.3, monthOf(g) >= 60 ? r.ab[a] * .03 : 0)); r.ab[a] += o[a]; } r.tired = 0; out.push({ id: r.id, o }); } g.queue.unshift({ t: 'camped', n: `${tripOf(g, k, JUNKAI[k]).n}へ 巡業`, out, give: k === 'minato' ? `お金 +${portYen(g).toLocaleString()}円` : JUNKAI[k].give, ok: '楽しい旅だった！' }); }
   if (q.t === 'year' && arg?.stop) g.over = true;

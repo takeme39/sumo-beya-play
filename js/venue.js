@@ -3,8 +3,11 @@ import { tone, hash, cloud, mk, pen, clay } from './paint.js'; import { sprite }
 export const shade = kind => kind === 'koku' ? .16 : kind === 'city' ? .12 : kind === 'ice' ? .08 : 0; // 客席にかける暗がり
 // うちの部屋の旗を ふる人。k=割合
 export const cheer = { k: 0, c: '#e8432e' }, fanAt = c => c.q < cheer.k ? cheer.c : '';
+// 部屋の門の前に 集まる人数。ファンの桁が ふえるほど 多い
+export const crowdOf = n => n < 50 ? 0 : Math.min(30, Math.round(2 + (Math.log10(n) - 1.7) * 6.6)), noboriOf = n => n >= 1e6 ? 6 : n >= 1e5 ? 4 : n >= 1e4 ? 3 : n >= 1e3 ? 1 : 0;
+export const CONF = ['#e2574c', '#f5c542', '#57a5e8', '#fff', '#5fae5b'];
 // ドット文字。にじみを消して、1ドットずつ置く
-function glyph(q, s, X, Y, c, size = 16) { const [cv, x] = mk(size * s.length, size + 4); x.font = `${size}px DotGothic16, monospace`; x.textBaseline = 'top'; x.fillStyle = '#000'; x.fillText(s, 0, 1); const d = x.getImageData(0, 0, cv.width, cv.height).data; for (let j = 0; j < cv.height; j++) for (let i = 0; i < cv.width; i++) if (d[(j * cv.width + i) * 4 + 3] > 110) q.dot(Math.round(X) + i, Math.round(Y) + j, c); }
+export function glyph(q, s, X, Y, c, size = 16) { const [cv, x] = mk(size * s.length, size + 4); x.font = `${size}px DotGothic16, monospace`; x.textBaseline = 'top'; x.fillStyle = '#000'; x.fillText(s, 0, 1); const d = x.getImageData(0, 0, cv.width, cv.height).data; for (let j = 0; j < cv.height; j++) for (let i = 0; i < cv.width; i++) if (d[(j * cv.width + i) * 4 + 3] > 110) q.dot(Math.round(X) + i, Math.round(Y) + j, c); }
 // floor より上に背景を描き、観客の立ち位置を返す
 export function venue(q, W, H, floor, kind, big) {
   const crowd = [], step = big ? 19 : 17, m = Math.round(W / 2), u = Math.max(.36, Math.min(1, floor / 235)), put = (rows, bench) => { for (let j = 0; j < rows; j++) { const Y = floor - (rows - j) * step + 11, k = 1 - j / rows; if (bench) { q.px(0, Y, W, 8, tone(bench, -k * .3)); q.px(0, Y, W, 1, tone(bench, .35 - k * .4)); q.px(0, Y + 7, W, 1, tone(bench, -.5)); } for (let i = -1; i < W / 15 + 1; i++) crowd.push({ x: Math.round(i * 15 + (j % 2) * 7 + hash(i, j) * 3), y: Y - 15, look: Math.floor(hash(i + 40, j + 9) * 6), p: hash(j, i), q: hash(i * 7 + 3, j + 5) }); } };

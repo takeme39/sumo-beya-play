@@ -1,2 +1,4 @@
+// 客席の声。x,y は 画面の中の割合(%)。ひとりでに消える
+export function shout(root, s, x, y, cls = '') { const e = document.createElement('i'); e.className = 'shout ' + cls; e.textContent = s; e.style.top = y + '%'; root.append(e); const W = root.clientWidth, w = e.offsetWidth / 2 + 5; e.style.left = Math.max(w, Math.min(W - w, W * x / 100)) + 'px'; setTimeout(() => e.remove(), 1250); }
 // h('div.名前', {属性}, 子…) で画面の部品を作る
 export function h(tag, ...kids) { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); for (const k of kids.flat(3)) { if (k == null || k === false) continue; if (typeof k === 'object' && !(k instanceof Node)) { for (const [a, v] of Object.entries(k)) a.startsWith('on') ? e[a] = v : a in e && a !== 'style' && !a.includes('-') ? e[a] = v : e.setAttribute(a, v); } else e.append(k); } return e; }
