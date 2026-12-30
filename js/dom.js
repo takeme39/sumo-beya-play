@@ -1,0 +1,2 @@
+// h('div.名前', {属性}, 子…) で画面の部品を作る
+export function h(tag, ...kids) { const [t, ...c] = tag.split('.'), e = document.createElement(t); if (c.length) e.className = c.join(' '); for (const k of kids.flat(3)) { if (k == null || k === false) continue; if (typeof k === 'object' && !(k instanceof Node)) { for (const [a, v] of Object.entries(k)) a.startsWith('on') ? e[a] = v : a in e && a !== 'style' && !a.includes('-') ? e[a] = v : e.setAttribute(a, v); } else e.append(k); } return e; }

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>どすこい空き地部屋 世界編までの試作</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="どすこい">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="offline.css">
+</head>
+<body>
+<main id="game">
+  <header id="hud"><div class="date"><b id="date"></b><i id="bar"><u></u></i></div><div class="coin" id="money"></div><div class="star" id="star"></div></header>
+  <div id="goal"></div>
+  <div id="screen"><canvas id="world" aria-label="相撲部屋のようす"></canvas><canvas id="over"></canvas><div id="fans" hidden><canvas id="fanic" width="13" height="15"></canvas><span>ファン</span><b></b><span>人</span></div><div id="splash" hidden></div><div id="notes"></div></div>
+  <div id="men"></div>
+  <footer id="foot"></footer>
+  <section id="sheet" hidden></section>
+  <section id="basho" hidden></section>
+  <section id="bout" hidden></section>
+  <section id="card" hidden></section>
+</main>
+<script type="module" src="js/main.js"></script>
+<script type="module" src="offline.js"></script>
+</body>
+</html>
